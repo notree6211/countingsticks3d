@@ -251,6 +251,10 @@
       user-select: none;
     }
 
+    #chat-bar:hover {
+      border-color: #f2f2f2;
+    }
+
     #chat-arrow {
       color: #cccccc;
       font-size: 12px;
@@ -258,11 +262,11 @@
 
     #statusText {
       font-size: 13px;
-      color: #f2f2f2;
+      color: #ff4d4d;
     }
 
-    #statusText.disconnected {
-      color: #ff4d4d;
+    #statusText.connected {
+      color: #4ade80;
     }
   </style>
 </head>
@@ -272,18 +276,18 @@
 
     <div class="name-row">
       <label class="name-label" for="nameInput">name</label>
-      <input id="nameInput" type="text" value="sdsadaad" />
-      <span id="idBadge">#85098434</span>
+      <input id="nameInput" type="text" value="Player" />
+      <span id="idBadge">#00000000</span>
     </div>
 
     <div class="team-grid">
       <div id="ctBtn" class="team-btn ct" role="button" tabindex="0">
         <div class="team-main">CT</div>
-        <div class="team-sub">[W:7]  (3)</div>
+        <div class="team-sub">[W:0]  (0)</div>
       </div>
       <div id="trBtn" class="team-btn tr" role="button" tabindex="0">
         <div class="team-main">TR</div>
-        <div class="team-sub">[W:4]  (3)</div>
+        <div class="team-sub">[W:0]  (0)</div>
       </div>
     </div>
 
@@ -311,7 +315,7 @@
     <div id="chat-bar" role="button" tabindex="0">
       <span>chat</span>
       <span id="chat-arrow">▼</span>
-      <span id="statusText" class="disconnected">DISCONNECTED</span>
+      <span id="statusText">DISCONNECTED</span>
     </div>
   </div>
 
