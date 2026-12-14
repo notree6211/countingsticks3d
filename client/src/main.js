@@ -3,6 +3,7 @@ import { createGameSocket } from "./net/socket.js";
 document.title = "en.wikipedia.org";
 
 const SHARED_ROOM = "main";
+const DEFAULT_NAME = "Player";
 
 function getOrCreatePlayerId() {
   const key = "cs3d_player_id";
@@ -35,19 +36,17 @@ const sendBtn = document.getElementById("sendBtn");
 idBadge.textContent = `#${playerId}`;
 
 const savedName = localStorage.getItem("cs3d_player_name");
-if (savedName !== null) {
-  nameInput.value = savedName;
-}
+nameInput.value = savedName !== null ? savedName : DEFAULT_NAME;
 
 let currentTeam = null; // null | "CT" | "TR" | "SPEC" (inert buttons for now)
 
 function setStatus(state) {
   if (state === "CONNECTED") {
     statusText.textContent = "CONNECTED";
-    statusText.classList.remove("disconnected");
+    statusText.classList.add("connected");
   } else {
     statusText.textContent = "DISCONNECTED";
-    statusText.classList.add("disconnected");
+    statusText.classList.remove("connected");
   }
 }
 
@@ -83,7 +82,11 @@ function toggleChatCollapse() {
   chatArrow.textContent = collapsed ? "▲" : "▼";
 }
 
-chatBar.addEventListener("click", toggleChatCollapse);
+chatBar.addEventListener("click", (e) => {
+  e.preventDefault();
+  toggleChatCollapse();
+});
+
 chatBar.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
