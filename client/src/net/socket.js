@@ -1,10 +1,10 @@
-export function createGameSocket(room = "lobby", handlers = {}) {
+export function createGameSocket(room = "main", handlers = {}) {
   const { onMessage = () => {}, onStatus = () => {} } = handlers;
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${protocol}//${location.host}/ws?room=${encodeURIComponent(room)}`);
   const queue = [];
 
-  onStatus("CONNECTING");
+  onStatus("DISCONNECTED");
 
   ws.onopen = () => {
     onStatus("CONNECTED");
@@ -26,7 +26,7 @@ export function createGameSocket(room = "lobby", handlers = {}) {
   };
 
   ws.onerror = () => {
-    onStatus("ERROR");
+    onStatus("DISCONNECTED");
   };
 
   return {
@@ -38,6 +38,7 @@ export function createGameSocket(room = "lobby", handlers = {}) {
       }
     },
     close() {
+      onStatus("DISCONNECTED");
       ws.close();
     },
   };
