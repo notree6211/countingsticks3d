@@ -1,5 +1,7 @@
 import { createGameSocket } from "./net/socket.js";
 
+document.title = "en.wikipedia.org";
+
 const SHARED_ROOM = "main";
 
 function getOrCreatePlayerId() {
@@ -21,68 +23,126 @@ function escapeHtml(str) {
 
 const playerId = getOrCreatePlayerId();
 const nameInput = document.getElementById("nameInput");
+const idBadge = document.getElementById("idBadge");
+const chatPanel = document.getElementById("chat-panel");
+const chatBar = document.getElementById("chat-bar");
+const chatArrow = document.getElementById("chat-arrow");
+const statusText = document.getElementById("statusText");
+const logEl = document.getElementById("log");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.getElementById("sendBtn");
-const logEl = document.getElementById("log");
-const idBadge = document.getElementById("idBadge");
-const statusText = document.getElementById("statusText");
 
 idBadge.textContent = `#${playerId}`;
 
 const savedName = localStorage.getItem("cs3d_player_name");
-if (savedName) nameInput.value = savedName;
+if (savedName !== null) {
+  nameInput.value = savedName;
+}
 
-function appendLine(html) {
+let currentTeam = null; // null | "CT" | "TR" | "SPEC" (inert buttons for now)
+
+function setStatus(state) {
+  if (state === "CONNECTED") {
+    statusText.textContent = "CONNECTED";
+    statusText.classList.remove("disconnected");
+  } else {
+    statusText.textContent = "DISCONNECTED";
+    statusText.classList.add("disconnected");
+  }
+}
+
+function appendPlainLine(text) {
   const div = document.createElement("div");
-  div.className = "msg";
-  div.innerHTML = html;
+  div.className = "msg-line non-chat-line";
+  div.textContent = String(text);
   logEl.appendChild(div);
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-function renderChatLine(name, id, text) {
-  const safeName = escapeHtml((name || "Player").slice(0, 20));
-  const safeId = escapeHtml(/^\d{8}$/.test(id || "") ? id : "????????");
+function appendChatLine(id, user, text, team) {
+  const safeId = escapeHtml(/^\d{8}$/.test(id || "") ? id : playerId);
+  const safeUser = escapeHtml(user || "");
   const safeText = escapeHtml(text || "");
-  appendLine(`<span class="meta">[${safeName} #${safeId}]</span> ${safeText}`);
+
+  let prefixClass = "prefix-none";
+  if (team === "CT") {
+    prefixClass = "prefix-ct";
+  } else if (team === "TR") {
+    prefixClass = "prefix-tr";
+  }
+
+  const div = document.createElement("div");
+  div.className = "msg-line";
+  div.innerHTML = `<span class="${prefixClass}">[#${safeId} ${safeUser}]:</span> <span class="msg-text">${safeText}</span>`;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
 }
+
+function toggleChatCollapse() {
+  const collapsed = chatPanel.classList.toggle("collapsed");
+  chatArrow.textContent = collapsed ? "▲" : "▼";
+}
+
+chatBar.addEventListener("click", toggleChatCollapse);
+chatBar.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    toggleChatCollapse();
+  }
+});
+
+nameInput.addEventListener("input", () => {
+  localStorage.setItem("cs3d_player_name", nameInput.value);
+});
 
 const socket = createGameSocket(SHARED_ROOM, {
   onStatus(state) {
-    statusText.textContent = state;
+    setStatus(state);
   },
   onMessage(msg) {
-    if (msg && msg.type === "chat") {
-      renderChatLine(msg.name, msg.id, msg.text);
+    if (!msg || typeof msg !== "object") return;
+
+    if (msg.type === "chat") {
+      appendChatLine(msg.id, msg.name, msg.text, msg.team || null);
+    } else if (msg.type === "event" || msg.type === "kill") {
+      if (msg.text) {
+        appendPlainLine(msg.text);
+      }
     }
   },
 });
 
-nameInput.addEventListener("change", () => {
-  const clean = nameInput.value.trim() || "Player";
-  nameInput.value = clean;
-  localStorage.setItem("cs3d_player_name", clean);
-});
-
 function sendChat() {
-  const text = chatInput.value.trim();
-  if (!text) return;
-  const cleanName = nameInput.value.trim() || "Player";
-  localStorage.setItem("cs3d_player_name", cleanName);
+  const text = chatInput.value;
+  if (!text.trim()) return;
 
-  renderChatLine(cleanName, playerId, text);
+  const user = nameInput.value;
+  localStorage.setItem("cs3d_player_name", user);
+
+  appendChatLine(playerId, user, text, currentTeam);
   socket.send({
     type: "chat",
     id: playerId,
-    name: cleanName,
+    name: user,
+    team: currentTeam,
     text,
   });
+
   chatInput.value = "";
 }
 
 sendBtn.addEventListener("click", sendChat);
 chatInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendChat();
+  if (e.key === "Enter") {
+    sendChat();
+  }
 });
 
-appendLine(`<span class="sys">CONNECTED TO MAIN</span>`);
+// Tilde intentionally does nothing yet
+window.addEventListener("keydown", (e) => {
+  if (e.key === "`" || e.code === "Backquote") {
+    // Reserved for future console
+  }
+});
+
+appendPlainLine("CONNECTED TO MAIN");
