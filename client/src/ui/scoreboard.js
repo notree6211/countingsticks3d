@@ -13,6 +13,23 @@ export function formatLocalDateTime(date = new Date()) {
   return `${yyyy}-${mm}-${dd} | ${hh}:${min}`;
 }
 
+export function formatRealDateTimeWithSeconds(date = new Date()) {
+  const yyyy = date.getFullYear();
+  const mm = pad2(date.getMonth() + 1);
+  const dd = pad2(date.getDate());
+  const hh = pad2(date.getHours());
+  const min = pad2(date.getMinutes());
+  const ss = pad2(date.getSeconds());
+  return `${yyyy}-${mm}-${dd} | ${hh}:${min}:${ss}`;
+}
+
+export function formatRealTimeHms(date = new Date()) {
+  const hh = pad2(date.getHours());
+  const mm = pad2(date.getMinutes());
+  const ss = pad2(date.getSeconds());
+  return `${hh}:${mm}:${ss}`;
+}
+
 export function formatElapsedHms(elapsedMs) {
   const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
   const hh = pad2(Math.floor(totalSec / 3600));
