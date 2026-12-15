@@ -18,7 +18,7 @@ export function formatLocalUptime(elapsedMs) {
   const hh = pad2(Math.floor(totalSec / 3600));
   const mm = pad2(Math.floor((totalSec % 3600) / 60));
   const ss = pad2(totalSec % 60);
-  return `L${hh}:${mm}:${ss}`;
+  return `local ${hh}:${mm}:${ss}`;
 }
 
 function escapeHtml(str) {
@@ -55,18 +55,38 @@ export function createScoreboardController(elements, options = {}) {
     topUptimeEl.textContent = formatLocalUptime(Date.now() - sessionStartMs);
   }
 
-  function buildPlayerRows(players, isSpec, selfId) {
+  function getRowStyleClass(player, teamType, selfId) {
+    const isSelf = player.id === selfId;
+    const isSpec = teamType === "SPEC";
+
+    if (isSelf) {
+      if (isSpec) return "is-self-spec";
+      if (teamType === "CT") return "is-self-ct";
+      if (teamType === "TR") return "is-self-tr";
+    }
+
+    if (isSpec) {
+      return "is-spec-other";
+    }
+
+    if (player.alive === false) {
+      return "is-dead";
+    }
+
+    return "";
+  }
+
+  function buildPlayerRows(players, teamType, selfId) {
     if (!players.length) {
       return "";
     }
 
+    const isSpec = teamType === "SPEC";
+
     return players
       .map((p) => {
-        const isSelf = p.id === selfId;
-        const isDead = !isSpec && p.alive === false;
-        const classes = ["sb-cell-row"];
-        if (isSelf) classes.push("is-self");
-        if (isDead) classes.push("is-dead");
+        const rowClass = getRowStyleClass(p, teamType, selfId);
+        const classes = rowClass ? ["sb-cell-row", rowClass] : ["sb-cell-row"];
 
         const safeName = escapeHtml(p.name || "Player");
         const safeId = escapeHtml(p.id || "00000000");
@@ -99,7 +119,7 @@ export function createScoreboardController(elements, options = {}) {
     const isSpec = teamType === "SPEC";
     const subLabel = isSpec ? `(${count})` : `[W:${winCount}] (${count})`;
     const badgeClass = teamType === "CT" ? "ct" : teamType === "TR" ? "tr" : "spec";
-    const rowsHtml = buildPlayerRows(players, isSpec, selfId);
+    const rowsHtml = buildPlayerRows(players, teamType, selfId);
 
     containerEl.innerHTML = `
       <div class="sb-team-box ${badgeClass}">
