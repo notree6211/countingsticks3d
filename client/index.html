@@ -178,6 +178,108 @@
       display: block;
     }
 
+    /* Top-right draggable & resizable CONSOLE */
+    #console-panel {
+      display: none;
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      width: 440px;
+      height: 280px;
+      min-width: 280px;
+      min-height: 160px;
+      background: #0d0d0d;
+      border: 1px solid #595959;
+      padding: 6px;
+      flex-direction: column;
+      resize: both;
+      overflow: hidden;
+      z-index: 30;
+    }
+
+    #console-panel.visible {
+      display: flex;
+    }
+
+    .console-top-bar {
+      background: #212121;
+      border: 1px solid #595959;
+      padding: 5px 8px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #f2f2f2;
+      font-size: 13px;
+      cursor: move;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    #console-clock {
+      color: #f2f2f2;
+      white-space: nowrap;
+    }
+
+    #console-log {
+      flex: 1;
+      min-height: 0;
+      background: #0d0d0d;
+      border: 1px solid #595959;
+      padding: 6px;
+      margin-bottom: 6px;
+      overflow-y: auto;
+      line-height: 1.35;
+      color: #f2f2f2;
+    }
+
+    .console-line {
+      margin-bottom: 2px;
+      word-break: break-word;
+      color: #f2f2f2;
+    }
+
+    .console-prompt-box {
+      background: #212121;
+      border: 1px solid #595959;
+      padding: 4px 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #f2f2f2;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .console-prefix {
+      color: #f2f2f2;
+      user-select: none;
+    }
+
+    #consoleInput {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: #f2f2f2;
+      font-size: 14px;
+      outline: none;
+      padding: 0;
+    }
+
+    .console-cursor {
+      display: inline-block;
+      color: #f2f2f2;
+      animation: blink-underscore 1s steps(1, end) infinite;
+      user-select: none;
+    }
+
+    @keyframes blink-underscore {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
     /* Bottom-left collapsible chat */
     #chat-panel {
       position: fixed;
@@ -224,6 +326,10 @@
 
     .prefix-tr {
       color: #ffab40;
+    }
+
+    .prefix-spec {
+      color: #e6e6e6;
     }
 
     .prefix-none {
@@ -564,6 +670,19 @@
   </div>
 
   <div id="team-change-prompt">Press M again to change team. This will reset your score!</div>
+
+  <div id="console-panel" role="region" aria-label="Console">
+    <div id="console-drag-bar" class="console-top-bar">
+      <span>CONSOLE</span>
+      <span id="console-clock">YYYY-MM-DD | HH:MM:SS</span>
+    </div>
+    <div id="console-log"></div>
+    <div class="console-prompt-box">
+      <span class="console-prefix">&gt;</span>
+      <input id="consoleInput" type="text" autocomplete="off" spellcheck="false" />
+      <span class="console-cursor">_</span>
+    </div>
+  </div>
 
   <div id="chat-panel">
     <div id="chat-body">
