@@ -80,6 +80,7 @@ let unreadCount = 0;
 let ctWins = 0;
 let trWins = 0;
 let lastPingMs = 0;
+const pendingPings = new Map();
 
 let matchStats = {
   kills: 0,
@@ -102,7 +103,7 @@ function upsertSelfPlayer() {
     id: playerId,
     name: getDisplayName(),
     team: currentTeam,
-    ping: existing?.ping ?? lastPingMs,
+    ping: lastPingMs || existing?.ping || 0,
     kills: matchStats.kills,
     deaths: matchStats.deaths,
     damage: matchStats.damage,
@@ -177,9 +178,23 @@ function triggerTeamChangePrompt() {
     return;
   }
 
-  // Pressed M a second time within 3 seconds -> return to SPEC and show main menu
   clearTeamChangePrompt();
   selectTeam("SPEC", { showMenuAfter: true, resetScore: true });
+}
+
+function broadcastPlayerState(type = "player_update") {
+  socket.send({
+    type,
+    id: playerId,
+    name: getDisplayName(),
+    team: currentTeam,
+    ping: lastPingMs,
+    kills: matchStats.kills,
+    deaths: matchStats.deaths,
+    damage: matchStats.damage,
+    roundsOnline: matchStats.roundsOnline,
+    alive: matchStats.alive,
+  });
 }
 
 function selectTeam(nextTeam, opts = {}) {
@@ -207,19 +222,7 @@ function selectTeam(nextTeam, opts = {}) {
   clearTeamChangePrompt();
   setMainMenuVisible(showMenuAfter);
   syncUiState();
-
-  socket.send({
-    type: "player_update",
-    id: playerId,
-    name: getDisplayName(),
-    team: currentTeam,
-    ping: lastPingMs,
-    kills: matchStats.kills,
-    deaths: matchStats.deaths,
-    damage: matchStats.damage,
-    roundsOnline: matchStats.roundsOnline,
-    alive: matchStats.alive,
-  });
+  broadcastPlayerState("player_update");
 }
 
 function updateChatLabel() {
@@ -321,44 +324,52 @@ chatBar.addEventListener("keydown", (e) => {
 nameInput.addEventListener("input", () => {
   localStorage.setItem("cs3d_player_name", nameInput.value);
   syncUiState();
-  socket.send({
-    type: "player_update",
-    id: playerId,
-    name: getDisplayName(),
-    team: currentTeam,
-    ping: lastPingMs,
-    kills: matchStats.kills,
-    deaths: matchStats.deaths,
-    damage: matchStats.damage,
-    roundsOnline: matchStats.roundsOnline,
-    alive: matchStats.alive,
-  });
+  broadcastPlayerState("player_update");
 });
 
 ctBtn.addEventListener("click", () => selectTeam("CT", { showMenuAfter: false, resetScore: true }));
 trBtn.addEventListener("click", () => selectTeam("TR", { showMenuAfter: false, resetScore: true }));
 specBtn.addEventListener("click", () => selectTeam("SPEC", { showMenuAfter: false, resetScore: true }));
 
+function sendPingProbe() {
+  const seq = `${playerId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  pendingPings.set(seq, performance.now());
+
+  // Clean up stale unanswered probes older than 10s
+  const now = performance.now();
+  for (const [k, t] of pendingPings.entries()) {
+    if (now - t > 10000) {
+      pendingPings.delete(k);
+    }
+  }
+
+  socket.send({
+    type: "ping",
+    id: playerId,
+    seq,
+  });
+}
+
 const socket = createGameSocket(SHARED_ROOM, {
   onStatus(state) {
     setStatus(state);
     if (state === "CONNECTED") {
-      socket.send({
-        type: "player_join",
-        id: playerId,
-        name: getDisplayName(),
-        team: currentTeam,
-        ping: lastPingMs,
-        kills: matchStats.kills,
-        deaths: matchStats.deaths,
-        damage: matchStats.damage,
-        roundsOnline: matchStats.roundsOnline,
-        alive: matchStats.alive,
-      });
+      broadcastPlayerState("player_join");
+      sendPingProbe();
     }
   },
   onMessage(msg) {
     if (!msg || typeof msg !== "object") return;
+
+    if (msg.type === "pong" && msg.seq && pendingPings.has(msg.seq)) {
+      const sentAt = pendingPings.get(msg.seq);
+      pendingPings.delete(msg.seq);
+      const rtt = Math.max(0, Math.round(performance.now() - sentAt));
+      lastPingMs = rtt;
+      syncUiState();
+      broadcastPlayerState("player_update");
+      return;
+    }
 
     if (msg.type === "chat") {
       if (msg.id === playerId) return;
@@ -374,16 +385,17 @@ const socket = createGameSocket(SHARED_ROOM, {
       }
     } else if (msg.type === "player_join" || msg.type === "player_update") {
       if (msg.id) {
+        const existing = playersById.get(msg.id);
         playersById.set(msg.id, {
           id: msg.id,
-          name: msg.name ?? "Player",
-          team: msg.team ?? "SPEC",
-          ping: typeof msg.ping === "number" ? msg.ping : 0,
-          kills: Number(msg.kills) || 0,
-          deaths: Number(msg.deaths) || 0,
-          damage: Number(msg.damage) || 0,
-          roundsOnline: Number(msg.roundsOnline) || 0,
-          alive: msg.alive !== false,
+          name: msg.name ?? existing?.name ?? "Player",
+          team: msg.team ?? existing?.team ?? "SPEC",
+          ping: typeof msg.ping === "number" ? msg.ping : (existing?.ping ?? 0),
+          kills: msg.kills !== undefined ? Number(msg.kills) || 0 : (existing?.kills ?? 0),
+          deaths: msg.deaths !== undefined ? Number(msg.deaths) || 0 : (existing?.deaths ?? 0),
+          damage: msg.damage !== undefined ? Number(msg.damage) || 0 : (existing?.damage ?? 0),
+          roundsOnline: msg.roundsOnline !== undefined ? Number(msg.roundsOnline) || 0 : (existing?.roundsOnline ?? 0),
+          alive: msg.alive !== undefined ? msg.alive !== false : (existing?.alive ?? true),
         });
         syncUiState();
       }
@@ -418,6 +430,10 @@ const socket = createGameSocket(SHARED_ROOM, {
     }
   },
 });
+
+const pingIntervalId = window.setInterval(() => {
+  sendPingProbe();
+}, 4000);
 
 function openChatBox(prefill = null, unlockMouse = true) {
   if (chatPanel.classList.contains("collapsed")) {
@@ -538,6 +554,10 @@ window.addEventListener("keyup", (e) => {
 
 window.addEventListener("blur", () => {
   scoreboard.hide();
+});
+
+window.addEventListener("beforeunload", () => {
+  window.clearInterval(pingIntervalId);
 });
 
 syncUiState();
