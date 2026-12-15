@@ -1,580 +1,565 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>en.wikipedia.org</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@400;600;700&display=swap" rel="stylesheet" />
-  <style>
-    * {
-      box-sizing: border-box;
-      border-radius: 0;
-      font-family: "Inconsolata", Consolas, "Courier New", monospace;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: #ffffff;
-      color: #f2f2f2;
-      font-size: 14px;
-      overflow: hidden;
-    }
-
-    /* Top-left main menu */
-    #main-menu {
-      position: fixed;
-      top: 10px;
-      left: 10px;
-      width: 440px;
-      background: #0d0d0d;
-      border: 1px solid #595959;
-      padding: 8px;
-      z-index: 10;
-    }
-
-    #main-menu.hidden {
-      display: none;
-    }
-
-    .menu-title-box {
-      background: #212121;
-      border: 1px solid #595959;
-      padding: 6px 10px;
-      margin-bottom: 8px;
-      color: #f2f2f2;
-      font-size: 14px;
-    }
-
-    .name-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-
-    .name-label {
-      color: #e6e6e6;
-      font-size: 14px;
-      padding-right: 2px;
-      user-select: none;
-    }
-
-    #nameInput {
-      flex: 1;
-      background: #212121;
-      color: #f2f2f2;
-      border: 1px solid #595959;
-      padding: 5px 8px;
-      font-size: 14px;
-      outline: none;
-      min-width: 0;
-    }
-
-    #nameInput:focus {
-      border-color: #f2f2f2;
-    }
-
-    #idBadge {
-      background: #212121;
-      color: #f2f2f2;
-      border: 1px solid #595959;
-      padding: 5px 8px;
-      font-size: 14px;
-      white-space: nowrap;
-      user-select: all;
-    }
-
-    .team-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .team-btn {
-      border: 1px solid #595959;
-      padding: 10px 8px;
-      text-align: center;
-      line-height: 1.25;
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .team-btn.ct {
-      background: #4285f4;
-      color: #111111;
-    }
-
-    .team-btn.tr {
-      background: #ffab40;
-      color: #111111;
-    }
-
-    .team-main {
-      font-size: 15px;
-    }
-
-    .team-sub {
-      font-size: 14px;
-      margin-top: 2px;
-    }
-
-    .spec-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    #specBtn {
-      background: #e6e6e6;
-      color: #111111;
-      border: 1px solid #595959;
-      padding: 6px 10px;
-      text-align: left;
-      font-size: 14px;
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .util-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .util-btn {
-      background: #212121;
-      color: #f2f2f2;
-      border: 1px solid #595959;
-      padding: 6px 10px;
-      text-align: left;
-      font-size: 14px;
-      cursor: pointer;
-      user-select: none;
-    }
-
-    /* Top-left M-key team change prompt */
-    #team-change-prompt {
-      display: none;
-      position: fixed;
-      top: 10px;
-      left: 10px;
-      max-width: 440px;
-      background: #0d0d0d;
-      border: 1px solid #595959;
-      padding: 8px 10px;
-      color: #f2f2f2;
-      font-size: 14px;
-      z-index: 15;
-    }
-
-    #team-change-prompt.visible {
-      display: block;
-    }
-
-    /* Bottom-left collapsible chat */
-    #chat-panel {
-      position: fixed;
-      bottom: 10px;
-      left: 10px;
-      width: 440px;
-      z-index: 20;
-    }
-
-    #chat-body {
-      background: rgba(13, 13, 13, 0.5);
-      border: 1px solid #595959;
-      border-bottom: none;
-      padding: 6px;
-    }
-
-    #chat-panel.collapsed #chat-body {
-      display: none;
-    }
-
-    #log {
-      background: rgba(13, 13, 13, 0.5);
-      border: 1px solid #595959;
-      height: 170px;
-      overflow-y: auto;
-      padding: 6px;
-      margin-bottom: 6px;
-      line-height: 1.35;
-      color: #f2f2f2;
-    }
-
-    .msg-line {
-      margin-bottom: 2px;
-      word-break: break-word;
-    }
-
-    .prefix-ct {
-      color: #4285f4;
-    }
-
-    .prefix-tr {
-      color: #ffab40;
-    }
-
-    .prefix-none {
-      color: #f2f2f2;
-    }
-
-    .msg-text {
-      color: #f2f2f2;
-    }
-
-    .non-chat-line {
-      color: #e6e6e6;
-    }
-
-    .chat-input-row {
-      display: flex;
-      gap: 6px;
-    }
-
-    #chatInput {
-      flex: 1;
-      background: #212121;
-      color: #f2f2f2;
-      border: 1px solid #595959;
-      padding: 5px 8px;
-      font-size: 14px;
-      outline: none;
-      min-width: 0;
-    }
-
-    #chatInput:focus {
-      border-color: #f2f2f2;
-    }
-
-    #sendBtn {
-      background: #212121;
-      color: #f2f2f2;
-      border: 1px solid #595959;
-      padding: 5px 12px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-
-    #chat-bar {
-      background: #0d0d0d;
-      border: 1px solid #595959;
-      padding: 6px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      cursor: pointer;
-      user-select: none;
-    }
-
-    #chat-bar:hover {
-      border-color: #f2f2f2;
-    }
-
-    #chat-arrow {
-      color: #cccccc;
-      font-size: 12px;
-    }
-
-    #statusText {
-      font-size: 13px;
-      color: #ff4d4d;
-    }
-
-    #statusText.connected {
-      color: #4ade80;
-    }
-
-    /* Centered 4:3 Scoreboard Overlay (1 : 3 : 1 vertical ratio) */
-    #scoreboard-overlay {
-      display: none;
-      position: fixed;
-      top: 20vh;
-      left: 50%;
-      transform: translateX(-50%);
-      height: 60vh;
-      width: 80vh;
-      max-width: calc(100vw - 20px);
-      background: rgba(13, 13, 13, 0.5);
-      border: 1px solid #595959;
-      padding: 12px 14px;
-      flex-direction: column;
-      z-index: 9999;
-      user-select: none;
-    }
-
-    #scoreboard-overlay.visible {
-      display: flex;
-    }
-
-    .sb-top-bar {
-      width: 100%;
-      background: rgba(33, 33, 33, 0.85);
-      border: 1px solid #595959;
-      padding: 5px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      color: #f2f2f2;
-      font-size: 13px;
-      flex-shrink: 0;
-    }
-
-    .sb-top-left,
-    .sb-top-center,
-    .sb-top-right {
-      white-space: nowrap;
-    }
-
-    .sb-top-divider {
-      width: 100%;
-      height: 1px;
-      background: #595959;
-      margin: 8px 0 10px 0;
-      flex-shrink: 0;
-    }
-
-    .sb-content {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .sb-cols-layout {
-      display: grid;
-      grid-template-columns: 126px 52px minmax(110px, 1fr) 38px 38px 46px 52px;
-      column-gap: 4px;
-      align-items: center;
-      color: #f2f2f2;
-      font-size: 13px;
-    }
-
-    .sb-header-bar {
-      width: 100%;
-      background: rgba(33, 33, 33, 0.85);
-      border: 1px solid #595959;
-      padding: 4px 0;
-      margin-bottom: 6px;
-      flex-shrink: 0;
-    }
-
-    .sb-header-label {
-      text-align: center;
-      white-space: nowrap;
-    }
-
-    .sb-section {
-      display: grid;
-      grid-template-columns: 126px 1fr;
-      column-gap: 4px;
-      align-items: start;
-    }
-
-    .sb-team-box {
-      border: 1px solid #595959;
-      color: #111111;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 5px 4px;
-      line-height: 1.2;
-      min-height: 56px;
-    }
-
-    .sb-team-box.ct {
-      background: #4285f4;
-    }
-
-    .sb-team-box.tr {
-      background: #ffab40;
-    }
-
-    .sb-team-box.spec {
-      background: #e6e6e6;
-      min-height: 30px;
-      padding: 4px;
-    }
-
-    .sb-team-title {
-      font-size: 13px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .sb-team-sub {
-      font-size: 12.5px;
-      margin-top: 2px;
-      white-space: nowrap;
-    }
-
-    .sb-rows-col {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-    }
-
-    .sb-cell-row {
-      display: grid;
-      grid-template-columns: 52px minmax(110px, 1fr) 38px 38px 46px 52px;
-      column-gap: 4px;
-      min-height: 27px;
-      align-items: stretch;
-    }
-
-    .sb-cell {
-      background: rgba(13, 13, 13, 0.82);
-      border: 1px solid #595959;
-      color: #f2f2f2;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      padding: 2px 6px;
-      min-width: 0;
-    }
-
-    .sb-cell-row.is-self .sb-cell {
-      background: linear-gradient(90deg, #694D2C 0%, #283C5B 100%);
-    }
-
-    .sb-cell-row.is-dead .sb-cell {
-      background: rgba(33, 33, 33, 0.85);
-      color: #9a9a9a;
-    }
-
-    .sb-cell-row.is-dead .sb-player-name,
-    .sb-cell-row.is-dead .sb-player-id {
-      color: #9a9a9a;
-    }
-
-    .sb-cell.ping,
-    .sb-cell.stat-k,
-    .sb-cell.stat-d,
-    .sb-cell.stat-dmg,
-    .sb-cell.stat-round {
-      justify-content: center;
-      padding: 2px 3px;
-      white-space: nowrap;
-    }
-
-    .sb-cell.player {
-      justify-content: space-between;
-      gap: 6px;
-    }
-
-    .sb-player-name {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-
-    .sb-player-id {
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .sb-mid-divider {
-      width: 100%;
-      height: 1px;
-      background: #595959;
-      margin: 8px 0;
-      flex-shrink: 0;
-    }
-  </style>
-</head>
-<body>
-  <div id="main-menu">
-    <div id="menuTitleBox" class="menu-title-box">CS:CF v1.0.0 - de_dust2</div>
-
-    <div class="name-row">
-      <label class="name-label" for="nameInput">name</label>
-      <input id="nameInput" type="text" value="Player" />
-      <span id="idBadge">#00000000</span>
-    </div>
-
-    <div class="team-grid">
-      <div id="ctBtn" class="team-btn ct" role="button" tabindex="0">
-        <div class="team-main">CT</div>
-        <div id="ctMeta" class="team-sub">[W:0]  (0)</div>
-      </div>
-      <div id="trBtn" class="team-btn tr" role="button" tabindex="0">
-        <div class="team-main">TR</div>
-        <div id="trMeta" class="team-sub">[W:0]  (0)</div>
-      </div>
-    </div>
-
-    <div class="spec-row">
-      <div id="specBtn" role="button" tabindex="0">spec (0)</div>
-      <div></div>
-    </div>
-
-    <div class="util-grid">
-      <div id="settingsBtn" class="util-btn" role="button" tabindex="0">settings</div>
-      <div class="util-btn" role="button" tabindex="0">placeholder</div>
-      <div class="util-btn" role="button" tabindex="0">placeholder</div>
-      <div class="util-btn" role="button" tabindex="0">placeholder</div>
-    </div>
-  </div>
-
-  <div id="team-change-prompt">Press M again to change team. This will reset your score!</div>
-
-  <div id="chat-panel">
-    <div id="chat-body">
-      <div id="log"></div>
-      <div class="chat-input-row">
-        <input id="chatInput" type="text" placeholder="message..." />
-        <button id="sendBtn" type="button">SEND</button>
-      </div>
-    </div>
-    <div id="chat-bar" role="button" tabindex="0">
-      <span id="chat-label">chat</span>
-      <span id="chat-arrow">▼</span>
-      <span id="statusText">DISCONNECTED</span>
-    </div>
-  </div>
-
-  <div id="scoreboard-overlay" role="region" aria-label="Scoreboard">
-    <div class="sb-top-bar">
-      <span id="sbTopTitle" class="sb-top-left">CS:CF v1.0.0 - de_dust2</span>
-      <span id="sbTopClock" class="sb-top-center">YYYY-MM-DD | HH:MM</span>
-      <span id="sbTopUptime" class="sb-top-right">L00:00:00</span>
-    </div>
-
-    <div class="sb-top-divider"></div>
-
-    <div id="sbContent" class="sb-content">
-      <div class="sb-cols-layout sb-header-bar">
-        <div></div>
-        <div class="sb-header-label">latency</div>
-        <div></div>
-        <div class="sb-header-label">K</div>
-        <div class="sb-header-label">D</div>
-        <div class="sb-header-label">Dmg</div>
-        <div class="sb-header-label">Round</div>
-      </div>
-
-      <div id="ct-roster" class="sb-section"></div>
-      <div class="sb-mid-divider"></div>
-      <div id="tr-roster" class="sb-section"></div>
-      <div class="sb-mid-divider"></div>
-      <div id="spec-roster" class="sb-section"></div>
-    </div>
-  </div>
-
-  <script type="module" src="/src/main.js"></script>
-</body>
-</html>
+import { DEFAULT_NAME, GAME_VERSION, MAP_NAME, SHARED_ROOM } from "./config.js";
+import { createGameSocket } from "./net/socket.js";
+import { createScoreboardController } from "./ui/scoreboard.js";
+
+document.title = "en.wikipedia.org";
+
+function getOrCreatePlayerId() {
+  const key = "cs3d_player_id";
+  let id = localStorage.getItem(key);
+  if (!/^\d{8}$/.test(id || "")) {
+    id = String(Math.floor(10000000 + Math.random() * 90000000));
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function loadHistoricalStats() {
+  try {
+    const raw = localStorage.getItem("cs3d_historical_stats");
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      kills: Number(parsed.kills) || 0,
+      deaths: Number(parsed.deaths) || 0,
+      damage: Number(parsed.damage) || 0,
+      roundsOnline: Number(parsed.roundsOnline) || 0,
+    };
+  } catch {
+    return { kills: 0, deaths: 0, damage: 0, roundsOnline: 0 };
+  }
+}
+
+function saveHistoricalStats(stats) {
+  try {
+    localStorage.setItem("cs3d_historical_stats", JSON.stringify(stats));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const playerId = getOrCreatePlayerId();
+const menuTitleBox = document.getElementById("menuTitleBox");
+const mainMenu = document.getElementById("main-menu");
+const nameInput = document.getElementById("nameInput");
+const idBadge = document.getElementById("idBadge");
+const ctBtn = document.getElementById("ctBtn");
+const trBtn = document.getElementById("trBtn");
+const specBtn = document.getElementById("specBtn");
+const ctMeta = document.getElementById("ctMeta");
+const trMeta = document.getElementById("trMeta");
+const teamChangePrompt = document.getElementById("team-change-prompt");
+
+const chatPanel = document.getElementById("chat-panel");
+const chatBar = document.getElementById("chat-bar");
+const chatLabel = document.getElementById("chat-label");
+const chatArrow = document.getElementById("chat-arrow");
+const statusText = document.getElementById("statusText");
+const logEl = document.getElementById("log");
+const chatInput = document.getElementById("chatInput");
+const sendBtn = document.getElementById("sendBtn");
+
+menuTitleBox.textContent = `CS:CF ${GAME_VERSION} - ${MAP_NAME}`;
+idBadge.textContent = `#${playerId}`;
+
+const savedName = localStorage.getItem("cs3d_player_name");
+nameInput.value = savedName !== null ? savedName : DEFAULT_NAME;
+
+let currentTeam = "SPEC"; // Default on join: Spectator
+let mainMenuDismissed = false;
+let pendingTeamSwitchConfirm = false;
+let confirmTimeoutId = null;
+let unreadCount = 0;
+
+let ctWins = 0;
+let trWins = 0;
+let lastPingMs = 0;
+const pendingPings = new Map();
+
+let matchStats = {
+  kills: 0,
+  deaths: 0,
+  damage: 0,
+  roundsOnline: 0,
+  alive: true,
+};
+
+let historicalStats = loadHistoricalStats();
+let playersById = new Map();
+
+function getDisplayName() {
+  return nameInput.value;
+}
+
+function upsertSelfPlayer() {
+  const existing = playersById.get(playerId);
+  playersById.set(playerId, {
+    id: playerId,
+    name: getDisplayName(),
+    team: currentTeam,
+    ping: lastPingMs || existing?.ping || 0,
+    kills: matchStats.kills,
+    deaths: matchStats.deaths,
+    damage: matchStats.damage,
+    roundsOnline: matchStats.roundsOnline,
+    alive: currentTeam === "SPEC" ? true : matchStats.alive,
+  });
+}
+
+function refreshMenuCounts() {
+  const allPlayers = Array.from(playersById.values());
+  const ctCount = allPlayers.filter((p) => p.team === "CT").length;
+  const trCount = allPlayers.filter((p) => p.team === "TR").length;
+  const specCount = allPlayers.filter((p) => !p.team || p.team === "SPEC").length;
+
+  ctMeta.textContent = `[W:${ctWins}]  (${ctCount})`;
+  trMeta.textContent = `[W:${trWins}]  (${trCount})`;
+  specBtn.textContent = `spec (${specCount})`;
+}
+
+const scoreboard = createScoreboardController({
+  overlayEl: document.getElementById("scoreboard-overlay"),
+  topTitleEl: document.getElementById("sbTopTitle"),
+  topClockEl: document.getElementById("sbTopClock"),
+  topUptimeEl: document.getElementById("sbTopUptime"),
+  ctRosterEl: document.getElementById("ct-roster"),
+  trRosterEl: document.getElementById("tr-roster"),
+  specRosterEl: document.getElementById("spec-roster"),
+  contentEl: document.getElementById("sbContent"),
+});
+
+function syncUiState() {
+  upsertSelfPlayer();
+  refreshMenuCounts();
+  scoreboard.render({
+    players: Array.from(playersById.values()),
+    ctWins,
+    trWins,
+    selfId: playerId,
+  });
+}
+
+function setMainMenuVisible(visible) {
+  mainMenuDismissed = !visible;
+  if (visible) {
+    mainMenu.classList.remove("hidden");
+  } else {
+    mainMenu.classList.add("hidden");
+  }
+}
+
+function clearTeamChangePrompt() {
+  pendingTeamSwitchConfirm = false;
+  teamChangePrompt.classList.remove("visible");
+  if (confirmTimeoutId !== null) {
+    window.clearTimeout(confirmTimeoutId);
+    confirmTimeoutId = null;
+  }
+}
+
+function triggerTeamChangePrompt() {
+  if (currentTeam !== "CT" && currentTeam !== "TR") return;
+
+  if (!pendingTeamSwitchConfirm) {
+    pendingTeamSwitchConfirm = true;
+    teamChangePrompt.classList.add("visible");
+    if (confirmTimeoutId !== null) {
+      window.clearTimeout(confirmTimeoutId);
+    }
+    confirmTimeoutId = window.setTimeout(() => {
+      clearTeamChangePrompt();
+    }, 3000);
+    return;
+  }
+
+  clearTeamChangePrompt();
+  selectTeam("SPEC", { showMenuAfter: true, resetScore: true });
+}
+
+function broadcastPlayerState(type = "player_update") {
+  socket.send({
+    type,
+    id: playerId,
+    name: getDisplayName(),
+    team: currentTeam,
+    ping: lastPingMs,
+    kills: matchStats.kills,
+    deaths: matchStats.deaths,
+    damage: matchStats.damage,
+    roundsOnline: matchStats.roundsOnline,
+    alive: matchStats.alive,
+  });
+}
+
+function selectTeam(nextTeam, opts = {}) {
+  const { showMenuAfter = false, resetScore = true } = opts;
+
+  if (resetScore) {
+    historicalStats = {
+      kills: historicalStats.kills + matchStats.kills,
+      deaths: historicalStats.deaths + matchStats.deaths,
+      damage: historicalStats.damage + matchStats.damage,
+      roundsOnline: historicalStats.roundsOnline + matchStats.roundsOnline,
+    };
+    saveHistoricalStats(historicalStats);
+
+    matchStats = {
+      kills: 0,
+      deaths: 0,
+      damage: 0,
+      roundsOnline: 0,
+      alive: true,
+    };
+  }
+
+  currentTeam = nextTeam;
+  clearTeamChangePrompt();
+  setMainMenuVisible(showMenuAfter);
+  syncUiState();
+  broadcastPlayerState("player_update");
+}
+
+function updateChatLabel() {
+  const isCollapsed = chatPanel.classList.contains("collapsed");
+  if (isCollapsed && unreadCount > 0) {
+    chatLabel.textContent = `chat (${unreadCount})`;
+  } else {
+    chatLabel.textContent = "chat";
+  }
+}
+
+function recordIncomingActivity() {
+  if (chatPanel.classList.contains("collapsed")) {
+    unreadCount += 1;
+    updateChatLabel();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
+function setStatus(state) {
+  if (state === "CONNECTED") {
+    statusText.textContent = "CONNECTED";
+    statusText.classList.add("connected");
+  } else {
+    statusText.textContent = "DISCONNECTED";
+    statusText.classList.remove("connected");
+  }
+}
+
+function appendPlainLine(text, countAsUnread = true) {
+  const div = document.createElement("div");
+  div.className = "msg-line non-chat-line";
+  div.textContent = String(text);
+  logEl.appendChild(div);
+
+  if (countAsUnread) {
+    recordIncomingActivity();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
+function getPrefixClassForTeam(team) {
+  if (team === "CT") return "prefix-ct";
+  if (team === "TR") return "prefix-tr";
+  return "prefix-none";
+}
+
+function formatTeamLabel(team) {
+  if (team === "CT") return "Counter-Terrorist";
+  if (team === "TR") return "Terrorist";
+  return "Spectator";
+}
+
+function appendChatLine(user, text, team, isTeamChat = false, countAsUnread = true) {
+  const safeUser = escapeHtml(user || "");
+  const safeText = escapeHtml(text || "");
+  const prefixClass = getPrefixClassForTeam(team);
+
+  const prefixText = isTeamChat
+    ? `[${safeUser}](${formatTeamLabel(team)}):`
+    : `[${safeUser}]:`;
+
+  const div = document.createElement("div");
+  div.className = "msg-line";
+  div.innerHTML = `<span class="${prefixClass}">${prefixText}</span> <span class="msg-text">${safeText}</span>`;
+  logEl.appendChild(div);
+
+  if (countAsUnread) {
+    recordIncomingActivity();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
+function toggleChatCollapse() {
+  const collapsed = chatPanel.classList.toggle("collapsed");
+  chatArrow.textContent = collapsed ? "▲" : "▼";
+  if (!collapsed) {
+    unreadCount = 0;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  updateChatLabel();
+}
+
+chatBar.addEventListener("click", (e) => {
+  e.preventDefault();
+  toggleChatCollapse();
+});
+
+chatBar.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    toggleChatCollapse();
+  }
+});
+
+nameInput.addEventListener("input", () => {
+  localStorage.setItem("cs3d_player_name", nameInput.value);
+  syncUiState();
+  broadcastPlayerState("player_update");
+});
+
+ctBtn.addEventListener("click", () => selectTeam("CT", { showMenuAfter: false, resetScore: true }));
+trBtn.addEventListener("click", () => selectTeam("TR", { showMenuAfter: false, resetScore: true }));
+specBtn.addEventListener("click", () => selectTeam("SPEC", { showMenuAfter: false, resetScore: true }));
+
+function sendPingProbe() {
+  const seq = `${playerId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  pendingPings.set(seq, performance.now());
+
+  // Clean up stale unanswered probes older than 10s
+  const now = performance.now();
+  for (const [k, t] of pendingPings.entries()) {
+    if (now - t > 10000) {
+      pendingPings.delete(k);
+    }
+  }
+
+  socket.send({
+    type: "ping",
+    id: playerId,
+    seq,
+  });
+}
+
+const socket = createGameSocket(SHARED_ROOM, {
+  onStatus(state) {
+    setStatus(state);
+    if (state === "CONNECTED") {
+      broadcastPlayerState("player_join");
+      sendPingProbe();
+    }
+  },
+  onMessage(msg) {
+    if (!msg || typeof msg !== "object") return;
+
+    if (msg.type === "pong" && msg.seq && pendingPings.has(msg.seq)) {
+      const sentAt = pendingPings.get(msg.seq);
+      pendingPings.delete(msg.seq);
+      const rtt = Math.max(0, Math.round(performance.now() - sentAt));
+      lastPingMs = rtt;
+      syncUiState();
+      broadcastPlayerState("player_update");
+      return;
+    }
+
+    if (msg.type === "chat") {
+      if (msg.id === playerId) return;
+      appendChatLine(msg.name, msg.text, msg.team || null, false, true);
+    } else if (msg.type === "team_chat") {
+      if (msg.id === playerId) return;
+      if (msg.team && msg.team === currentTeam) {
+        appendChatLine(msg.name, msg.text, msg.team, true, true);
+      }
+    } else if (msg.type === "event" || msg.type === "kill") {
+      if (msg.text) {
+        appendPlainLine(msg.text, true);
+      }
+    } else if (msg.type === "player_join" || msg.type === "player_update") {
+      if (msg.id) {
+        const existing = playersById.get(msg.id);
+        playersById.set(msg.id, {
+          id: msg.id,
+          name: msg.name ?? existing?.name ?? "Player",
+          team: msg.team ?? existing?.team ?? "SPEC",
+          ping: typeof msg.ping === "number" ? msg.ping : (existing?.ping ?? 0),
+          kills: msg.kills !== undefined ? Number(msg.kills) || 0 : (existing?.kills ?? 0),
+          deaths: msg.deaths !== undefined ? Number(msg.deaths) || 0 : (existing?.deaths ?? 0),
+          damage: msg.damage !== undefined ? Number(msg.damage) || 0 : (existing?.damage ?? 0),
+          roundsOnline: msg.roundsOnline !== undefined ? Number(msg.roundsOnline) || 0 : (existing?.roundsOnline ?? 0),
+          alive: msg.alive !== undefined ? msg.alive !== false : (existing?.alive ?? true),
+        });
+        syncUiState();
+      }
+    } else if (msg.type === "player_leave") {
+      if (msg.id && msg.id !== playerId) {
+        playersById.delete(msg.id);
+        syncUiState();
+      }
+    } else if (msg.type === "roster") {
+      if (Array.isArray(msg.players)) {
+        const nextMap = new Map();
+        for (const p of msg.players) {
+          if (p && p.id) {
+            nextMap.set(p.id, {
+              id: p.id,
+              name: p.name ?? "Player",
+              team: p.team ?? "SPEC",
+              ping: typeof p.ping === "number" ? p.ping : 0,
+              kills: Number(p.kills) || 0,
+              deaths: Number(p.deaths) || 0,
+              damage: Number(p.damage) || 0,
+              roundsOnline: Number(p.roundsOnline) || 0,
+              alive: p.alive !== false,
+            });
+          }
+        }
+        playersById = nextMap;
+        if (typeof msg.ctWins === "number") ctWins = msg.ctWins;
+        if (typeof msg.trWins === "number") trWins = msg.trWins;
+        syncUiState();
+      }
+    }
+  },
+});
+
+const pingIntervalId = window.setInterval(() => {
+  sendPingProbe();
+}, 4000);
+
+function openChatBox(prefill = null, unlockMouse = true) {
+  if (chatPanel.classList.contains("collapsed")) {
+    toggleChatCollapse();
+  }
+  if (unlockMouse && document.pointerLockElement) {
+    document.exitPointerLock();
+  }
+  if (typeof prefill === "string") {
+    chatInput.value = prefill;
+  }
+  window.setTimeout(() => {
+    chatInput.focus();
+    const len = chatInput.value.length;
+    chatInput.setSelectionRange(len, len);
+  }, 0);
+}
+
+function sendChat() {
+  const raw = chatInput.value;
+  if (!raw.trim()) return;
+
+  const user = getDisplayName();
+  localStorage.setItem("cs3d_player_name", user);
+  syncUiState();
+
+  const trimmedStart = raw.trimStart();
+  if (trimmedStart.startsWith("/team ")) {
+    const teamText = trimmedStart.slice(6);
+    if (!teamText.trim()) return;
+
+    appendChatLine(user, teamText, currentTeam, true, false);
+    socket.send({
+      type: "team_chat",
+      id: playerId,
+      name: user,
+      team: currentTeam,
+      text: teamText,
+    });
+  } else {
+    appendChatLine(user, raw, currentTeam, false, false);
+    socket.send({
+      type: "chat",
+      id: playerId,
+      name: user,
+      team: currentTeam,
+      text: raw,
+    });
+  }
+
+  chatInput.value = "";
+}
+
+sendBtn.addEventListener("click", sendChat);
+chatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    sendChat();
+    chatInput.blur();
+  } else if (e.key === "Escape") {
+    chatInput.blur();
+  }
+});
+
+function isTypingInField(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" || e.code === "Tab") {
+    e.preventDefault();
+    if (!e.repeat) {
+      scoreboard.show();
+    }
+    return;
+  }
+
+  if (isTypingInField(e.target)) {
+    return;
+  }
+
+  const keyLower = (e.key || "").toLowerCase();
+
+  if (keyLower === "y") {
+    e.preventDefault();
+    openChatBox("", true);
+    return;
+  }
+
+  if (keyLower === "u") {
+    e.preventDefault();
+    openChatBox("/team ", true);
+    return;
+  }
+
+  if (keyLower === "m") {
+    if (!e.repeat && (currentTeam === "CT" || currentTeam === "TR")) {
+      e.preventDefault();
+      triggerTeamChangePrompt();
+    }
+    return;
+  }
+
+  // Tilde intentionally does nothing yet
+  if (e.key === "`" || e.code === "Backquote") {
+    // Reserved for future console
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Tab" || e.code === "Tab") {
+    e.preventDefault();
+    scoreboard.hide();
+  }
+});
+
+window.addEventListener("blur", () => {
+  scoreboard.hide();
+});
+
+window.addEventListener("beforeunload", () => {
+  window.clearInterval(pingIntervalId);
+});
+
+syncUiState();
+setMainMenuVisible(!mainMenuDismissed);
+appendPlainLine("CONNECTED TO MAIN", false);
