@@ -5,12 +5,18 @@ import {
   MAX_HISTORY_LINES,
   NAME,
   SHARED_ROOM,
-  SYNC_INTERVAL_MS,
 } from "./config.js";
 import { createGameSocket } from "./net/socket.js";
-import { createScoreboardController, formatElapsedHms } from "./ui/scoreboard.js";
+import {
+  createScoreboardController,
+  formatRealDateTimeWithSeconds,
+  formatRealTimeHms,
+} from "./ui/scoreboard.js";
 
 document.title = "en.wikipedia.org";
+
+const PING_OPEN_INTERVAL_MS = 1000;
+const PING_CLOSED_INTERVAL_MS = 10000;
 
 function getOrCreatePlayerId() {
   const key = "cs3d_player_id";
@@ -71,6 +77,12 @@ const ctMeta = document.getElementById("ctMeta");
 const trMeta = document.getElementById("trMeta");
 const teamChangePrompt = document.getElementById("team-change-prompt");
 
+const consolePanel = document.getElementById("console-panel");
+const consoleDragBar = document.getElementById("console-drag-bar");
+const consoleClockEl = document.getElementById("console-clock");
+const consoleLogEl = document.getElementById("console-log");
+const consoleInput = document.getElementById("consoleInput");
+
 const chatPanel = document.getElementById("chat-panel");
 const chatBar = document.getElementById("chat-bar");
 const chatLabel = document.getElementById("chat-label");
@@ -114,9 +126,12 @@ function getDisplayName() {
   return nameInput.value;
 }
 
-function getDeployTimestamp() {
-  const elapsed = Math.max(0, Date.now() - deployStartedAtMs);
-  return formatElapsedHms(elapsed);
+function getRealClockHms() {
+  return formatRealTimeHms(new Date());
+}
+
+function updateConsoleClock() {
+  consoleClockEl.textContent = formatRealDateTimeWithSeconds(new Date());
 }
 
 function upsertSelfPlayer() {
@@ -284,12 +299,40 @@ function pushHistoryRecord(entry) {
   }
 }
 
+function getColorClassForTeam(team) {
+  const norm = normalizeTeam(team);
+  if (norm === "CT") return "prefix-ct";
+  if (norm === "TR") return "prefix-tr";
+  if (norm === "SPEC") return "prefix-spec";
+  return "prefix-none";
+}
+
+function formatTeamLabel(team) {
+  const norm = normalizeTeam(team);
+  if (norm === "CT") return "Counter-Terrorist";
+  if (norm === "TR") return "Terrorist";
+  return "Spectator";
+}
+
+function appendConsoleHtml(html) {
+  const div = document.createElement("div");
+  div.className = "console-line";
+  div.innerHTML = html;
+  consoleLogEl.appendChild(div);
+  consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
+}
+
 function appendPlainLine(text, countAsUnread = true, timestampStr = null, recordInHistory = true) {
-  const ts = timestampStr || getDeployTimestamp();
+  const ts = timestampStr || getRealClockHms();
+  const safeTs = escapeHtml(ts);
+  const safeText = escapeHtml(String(text));
+
   const div = document.createElement("div");
   div.className = "msg-line non-chat-line";
-  div.innerHTML = `<span class="ts-tag">[${escapeHtml(ts)}]</span> ${escapeHtml(String(text))}`;
+  div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> ${safeText}`;
   logEl.appendChild(div);
+
+  appendConsoleHtml(`<span class="ts-tag">[${safeTs}]</span> ${safeText}`);
 
   if (recordInHistory) {
     pushHistoryRecord({
@@ -306,22 +349,48 @@ function appendPlainLine(text, countAsUnread = true, timestampStr = null, record
   }
 }
 
-function getPrefixClassForTeam(team) {
-  const norm = normalizeTeam(team);
-  if (norm === "CT") return "prefix-ct";
-  if (norm === "TR") return "prefix-tr";
-  return "prefix-none";
-}
+function appendPresenceLine(user, id, team, action, countAsUnread = true, timestampStr = null, recordInHistory = true) {
+  const ts = timestampStr || getRealClockHms();
+  const normTeam = normalizeTeam(team);
+  const safeTs = escapeHtml(ts);
+  const safeUser = escapeHtml(user || DEFAULT_NAME);
+  const safeId = escapeHtml(id || "00000000");
+  const safeAction = escapeHtml(action || "joined");
+  const safeTeam = escapeHtml(normTeam);
+  const colorClass = getColorClassForTeam(normTeam);
 
-function formatTeamLabel(team) {
-  const norm = normalizeTeam(team);
-  if (norm === "CT") return "Counter-Terrorist";
-  if (norm === "TR") return "Terrorist";
-  return "Spectator";
+  // Chat format: [timestamp] (username) (id) (action).
+  const chatDiv = document.createElement("div");
+  chatDiv.className = "msg-line";
+  chatDiv.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${colorClass}">${safeUser} (#${safeId})</span> <span class="msg-text">${safeAction}.</span>`;
+  logEl.appendChild(chatDiv);
+
+  // Console format: [timestamp] (username) (id) (team) (action).
+  appendConsoleHtml(
+    `<span class="ts-tag">[${safeTs}]</span> <span class="${colorClass}">${safeUser} (#${safeId}) (${safeTeam})</span> <span class="msg-text">${safeAction}.</span>`
+  );
+
+  if (recordInHistory) {
+    pushHistoryRecord({
+      kind: "presence",
+      user: user || DEFAULT_NAME,
+      id: id || "00000000",
+      team: normTeam,
+      action: action || "joined",
+      ts,
+    });
+  }
+
+  if (countAsUnread) {
+    recordIncomingActivity();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
 }
 
 function appendChatLine(
   user,
+  id,
   text,
   team,
   isTeamChat = false,
@@ -329,25 +398,36 @@ function appendChatLine(
   timestampStr = null,
   recordInHistory = true
 ) {
-  const ts = timestampStr || getDeployTimestamp();
+  const ts = timestampStr || getRealClockHms();
   const normTeam = normalizeTeam(team);
+  const safeTs = escapeHtml(ts);
   const safeUser = escapeHtml(user || "");
+  const safeId = escapeHtml(id || "00000000");
   const safeText = escapeHtml(text || "");
-  const prefixClass = getPrefixClassForTeam(normTeam);
+  const prefixClass = getColorClassForTeam(normTeam);
 
-  const prefixText = isTeamChat
+  const chatPrefix = isTeamChat
     ? `[${safeUser}](${formatTeamLabel(normTeam)}):`
     : `[${safeUser}]:`;
 
+  const consolePrefix = isTeamChat
+    ? `[${safeUser} (#${safeId})](${formatTeamLabel(normTeam)}):`
+    : `[${safeUser} (#${safeId})]:`;
+
   const div = document.createElement("div");
   div.className = "msg-line";
-  div.innerHTML = `<span class="ts-tag">[${escapeHtml(ts)}]</span> <span class="${prefixClass}">${prefixText}</span> <span class="msg-text">${safeText}</span>`;
+  div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${prefixClass}">${chatPrefix}</span> <span class="msg-text">${safeText}</span>`;
   logEl.appendChild(div);
+
+  appendConsoleHtml(
+    `<span class="ts-tag">[${safeTs}]</span> <span class="${prefixClass}">${consolePrefix}</span> <span class="msg-text">${safeText}</span>`
+  );
 
   if (recordInHistory) {
     pushHistoryRecord({
       kind: "chat",
       user: user || "",
+      id: id || "00000000",
       text: text || "",
       team: normTeam,
       isTeamChat: Boolean(isTeamChat),
@@ -366,6 +446,7 @@ function replayHistory(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return;
   const slice = entries.slice(-MAX_HISTORY_LINES);
   logEl.innerHTML = "";
+  consoleLogEl.innerHTML = "";
   recentEntries.length = 0;
 
   for (const item of slice) {
@@ -374,9 +455,20 @@ function replayHistory(entries) {
       if (item.isTeamChat && item.team !== currentTeam) continue;
       appendChatLine(
         item.user,
+        item.id,
         item.text,
         item.team,
         Boolean(item.isTeamChat),
+        false,
+        item.ts || null,
+        true
+      );
+    } else if (item.kind === "presence") {
+      appendPresenceLine(
+        item.user,
+        item.id,
+        item.team,
+        item.action,
         false,
         item.ts || null,
         true
@@ -435,6 +527,30 @@ function sendPingProbe() {
     id: playerId,
     seq,
   });
+}
+
+let activePingIntervalId = null;
+let currentPingIntervalMs = PING_CLOSED_INTERVAL_MS;
+
+function schedulePingTimer(intervalMs) {
+  if (activePingIntervalId !== null) {
+    window.clearInterval(activePingIntervalId);
+    activePingIntervalId = null;
+  }
+  currentPingIntervalMs = intervalMs;
+  activePingIntervalId = window.setInterval(() => {
+    sendPingProbe();
+  }, intervalMs);
+}
+
+function syncPingRateToScoreboardState() {
+  const targetMs = scoreboard.isVisible() ? PING_OPEN_INTERVAL_MS : PING_CLOSED_INTERVAL_MS;
+  if (targetMs !== currentPingIntervalMs) {
+    schedulePingTimer(targetMs);
+    if (scoreboard.isVisible()) {
+      sendPingProbe();
+    }
+  }
 }
 
 function applyRosterPayload(msg) {
@@ -502,10 +618,24 @@ const socket = createGameSocket(SHARED_ROOM, {
       return;
     }
 
+    if (msg.type === "presence") {
+      appendPresenceLine(
+        msg.name,
+        msg.id,
+        msg.team || "SPEC",
+        msg.action || "joined",
+        true,
+        msg.ts || null,
+        true
+      );
+      return;
+    }
+
     if (msg.type === "chat") {
       if (msg.id === playerId) return;
       appendChatLine(
         msg.name,
+        msg.id,
         msg.text,
         normalizeTeam(msg.team),
         false,
@@ -519,6 +649,7 @@ const socket = createGameSocket(SHARED_ROOM, {
       if ((msgTeam === "CT" || msgTeam === "TR") && msgTeam === currentTeam) {
         appendChatLine(
           msg.name,
+          msg.id,
           msg.text,
           msgTeam,
           true,
@@ -558,15 +689,6 @@ const socket = createGameSocket(SHARED_ROOM, {
   },
 });
 
-const syncIntervalId = window.setInterval(() => {
-  sendPingProbe();
-  broadcastPlayerState("player_update");
-  socket.send({
-    type: "request_sync",
-    id: playerId,
-  });
-}, SYNC_INTERVAL_MS);
-
 function openChatBox(prefill = null, unlockMouse = true) {
   if (chatPanel.classList.contains("collapsed")) {
     toggleChatCollapse();
@@ -592,7 +714,7 @@ function sendChat() {
   localStorage.setItem("cs3d_player_name", user);
   syncUiState();
 
-  const ts = getDeployTimestamp();
+  const ts = getRealClockHms();
   const leadingTrimmed = raw.trimStart();
 
   if (leadingTrimmed.toLowerCase().startsWith("/team")) {
@@ -609,7 +731,7 @@ function sendChat() {
       return;
     }
 
-    appendChatLine(user, teamText, currentTeam, true, false, ts, true);
+    appendChatLine(user, playerId, teamText, currentTeam, true, false, ts, true);
     socket.send({
       type: "team_chat",
       id: playerId,
@@ -619,7 +741,7 @@ function sendChat() {
       ts,
     });
   } else {
-    appendChatLine(user, raw, currentTeam, false, false, ts, true);
+    appendChatLine(user, playerId, raw, currentTeam, false, false, ts, true);
     socket.send({
       type: "chat",
       id: playerId,
@@ -644,6 +766,57 @@ chatInput.addEventListener("keydown", (e) => {
   }
 });
 
+// Console command input: typing works, Enter intentionally does nothing and prints nothing
+consoleInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+  }
+});
+
+// Dragging console panel by its top bar
+let dragState = null;
+
+consoleDragBar.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const rect = consolePanel.getBoundingClientRect();
+  consolePanel.style.left = `${rect.left}px`;
+  consolePanel.style.top = `${rect.top}px`;
+  consolePanel.style.right = "auto";
+  dragState = {
+    offsetX: e.clientX - rect.left,
+    offsetY: e.clientY - rect.top,
+  };
+});
+
+window.addEventListener("mousemove", (e) => {
+  if (!dragState) return;
+  const maxX = Math.max(0, window.innerWidth - consolePanel.offsetWidth);
+  const maxY = Math.max(0, window.innerHeight - consolePanel.offsetHeight);
+  const nextX = Math.min(maxX, Math.max(0, e.clientX - dragState.offsetX));
+  const nextY = Math.min(maxY, Math.max(0, e.clientY - dragState.offsetY));
+  consolePanel.style.left = `${nextX}px`;
+  consolePanel.style.top = `${nextY}px`;
+});
+
+window.addEventListener("mouseup", () => {
+  dragState = null;
+});
+
+function toggleConsoleVisibility() {
+  const isOpen = consolePanel.classList.toggle("visible");
+  if (isOpen) {
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+    updateConsoleClock();
+    consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
+    window.setTimeout(() => consoleInput.focus(), 0);
+  } else {
+    consoleInput.blur();
+  }
+}
+
 function isTypingInField(target) {
   if (!target) return false;
   const tag = target.tagName;
@@ -651,10 +824,20 @@ function isTypingInField(target) {
 }
 
 window.addEventListener("keydown", (e) => {
+  // Tilde always toggles console open/closed
+  if (e.key === "`" || e.key === "~" || e.code === "Backquote") {
+    e.preventDefault();
+    if (!e.repeat) {
+      toggleConsoleVisibility();
+    }
+    return;
+  }
+
   if (e.key === "Tab" || e.code === "Tab") {
     e.preventDefault();
     if (!e.repeat) {
       scoreboard.show();
+      syncPingRateToScoreboardState();
     }
     return;
   }
@@ -682,12 +865,6 @@ window.addEventListener("keydown", (e) => {
       e.preventDefault();
       triggerTeamChangePrompt();
     }
-    return;
-  }
-
-  // Tilde intentionally does nothing yet
-  if (e.key === "`" || e.code === "Backquote") {
-    // Reserved for future console
   }
 });
 
@@ -695,17 +872,26 @@ window.addEventListener("keyup", (e) => {
   if (e.key === "Tab" || e.code === "Tab") {
     e.preventDefault();
     scoreboard.hide();
+    syncPingRateToScoreboardState();
   }
 });
 
 window.addEventListener("blur", () => {
   scoreboard.hide();
+  syncPingRateToScoreboardState();
+  dragState = null;
 });
 
 window.addEventListener("beforeunload", () => {
-  window.clearInterval(syncIntervalId);
+  if (activePingIntervalId !== null) {
+    window.clearInterval(activePingIntervalId);
+  }
 });
+
+const consoleClockTimerId = window.setInterval(updateConsoleClock, 500);
+updateConsoleClock();
+schedulePingTimer(PING_CLOSED_INTERVAL_MS);
 
 syncUiState();
 setMainMenuVisible(!mainMenuDismissed);
-appendPlainLine("CONNECTED TO MAIN", false, getDeployTimestamp(), false);
+appendPlainLine("CONNECTED TO MAIN", false, getRealClockHms(), false);
