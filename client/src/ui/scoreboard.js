@@ -1,4 +1,4 @@
-import { GAME_BRAND, GAME_VERSION, MAP_NAME } from "../config.js";
+import { GAME_VERSION, MAP_NAME, NAME } from "../config.js";
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -53,7 +53,7 @@ export function createScoreboardController(elements, options = {}) {
     deployStartedAtMs,
   };
 
-  topTitleEl.textContent = `${GAME_BRAND} ${GAME_VERSION} - ${MAP_NAME}`;
+  topTitleEl.textContent = `${NAME} ${GAME_VERSION} - ${MAP_NAME}`;
 
   function updateClocks() {
     topClockEl.textContent = formatLocalDateTime(new Date());
