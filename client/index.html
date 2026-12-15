@@ -37,6 +37,10 @@
       z-index: 10;
     }
 
+    #main-menu.hidden {
+      display: none;
+    }
+
     .menu-title-box {
       background: #212121;
       border: 1px solid #595959;
@@ -102,12 +106,12 @@
     }
 
     .team-btn.ct {
-      background: #3f84f4;
+      background: #4285f4;
       color: #111111;
     }
 
     .team-btn.tr {
-      background: #f5a638;
+      background: #ffab40;
       color: #111111;
     }
 
@@ -155,6 +159,25 @@
       user-select: none;
     }
 
+    /* Top-left M-key team change prompt */
+    #team-change-prompt {
+      display: none;
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      max-width: 440px;
+      background: #0d0d0d;
+      border: 1px solid #595959;
+      padding: 8px 10px;
+      color: #f2f2f2;
+      font-size: 14px;
+      z-index: 15;
+    }
+
+    #team-change-prompt.visible {
+      display: block;
+    }
+
     /* Bottom-left collapsible chat */
     #chat-panel {
       position: fixed;
@@ -192,11 +215,11 @@
     }
 
     .prefix-ct {
-      color: #3f84f4;
+      color: #4285f4;
     }
 
     .prefix-tr {
-      color: #f5a638;
+      color: #ffab40;
     }
 
     .prefix-none {
@@ -269,7 +292,7 @@
       color: #4ade80;
     }
 
-    /* Hold-Tab Scoreboard Overlay (1 : 3 : 1 vertical ratio, 4:3 aspect box) */
+    /* Centered 4:3 Scoreboard Overlay (1 : 3 : 1 vertical ratio) */
     #scoreboard-overlay {
       display: none;
       position: fixed;
@@ -281,37 +304,201 @@
       max-width: calc(100vw - 20px);
       background: rgba(13, 13, 13, 0.5);
       border: 1px solid #595959;
-      padding: 8px;
+      padding: 12px 14px;
+      flex-direction: column;
       z-index: 9999;
-      color: #f2f2f2;
+      user-select: none;
     }
 
     #scoreboard-overlay.visible {
       display: flex;
-      flex-direction: column;
     }
 
-    .sb-header {
-      background: rgba(33, 33, 33, 0.75);
+    .sb-top-bar {
+      width: 100%;
+      background: rgba(33, 33, 33, 0.85);
       border: 1px solid #595959;
-      padding: 6px 10px;
+      padding: 5px 10px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      justify-content: space-between;
+      gap: 8px;
+      color: #f2f2f2;
+      font-size: 13px;
+      flex-shrink: 0;
     }
 
-    .sb-body {
+    .sb-top-left,
+    .sb-top-center,
+    .sb-top-right {
+      white-space: nowrap;
+    }
+
+    .sb-top-divider {
+      width: 100%;
+      height: 1px;
+      background: #595959;
+      margin: 8px 0 10px 0;
+      flex-shrink: 0;
+    }
+
+    .sb-content {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
       flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .sb-cols-layout {
+      display: grid;
+      grid-template-columns: 126px 52px minmax(110px, 1fr) 38px 38px 46px 52px;
+      column-gap: 4px;
+      align-items: center;
+      color: #f2f2f2;
+      font-size: 13px;
+    }
+
+    .sb-header-bar {
+      width: 100%;
+      background: rgba(33, 33, 33, 0.85);
       border: 1px solid #595959;
-      background: rgba(13, 13, 13, 0.35);
-      padding: 8px;
+      padding: 4px 0;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+
+    .sb-header-label {
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .sb-section {
+      display: grid;
+      grid-template-columns: 126px 1fr;
+      column-gap: 4px;
+      align-items: start;
+    }
+
+    .sb-team-box {
+      border: 1px solid #595959;
+      color: #111111;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 5px 4px;
+      line-height: 1.2;
+      min-height: 56px;
+    }
+
+    .sb-team-box.ct {
+      background: #4285f4;
+    }
+
+    .sb-team-box.tr {
+      background: #ffab40;
+    }
+
+    .sb-team-box.spec {
+      background: #e6e6e6;
+      min-height: 30px;
+      padding: 4px;
+    }
+
+    .sb-team-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .sb-team-sub {
+      font-size: 12.5px;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .sb-rows-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .sb-cell-row {
+      display: grid;
+      grid-template-columns: 52px minmax(110px, 1fr) 38px 38px 46px 52px;
+      column-gap: 4px;
+      min-height: 27px;
+      align-items: stretch;
+    }
+
+    .sb-cell {
+      background: rgba(13, 13, 13, 0.82);
+      border: 1px solid #595959;
+      color: #f2f2f2;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      padding: 2px 6px;
+      min-width: 0;
+    }
+
+    .sb-cell-row.is-self .sb-cell {
+      background: linear-gradient(90deg, #694D2C 0%, #283C5B 100%);
+    }
+
+    .sb-cell-row.is-dead .sb-cell {
+      background: rgba(33, 33, 33, 0.85);
+      color: #9a9a9a;
+    }
+
+    .sb-cell-row.is-dead .sb-player-name,
+    .sb-cell-row.is-dead .sb-player-id {
+      color: #9a9a9a;
+    }
+
+    .sb-cell.ping,
+    .sb-cell.stat-k,
+    .sb-cell.stat-d,
+    .sb-cell.stat-dmg,
+    .sb-cell.stat-round {
+      justify-content: center;
+      padding: 2px 3px;
+      white-space: nowrap;
+    }
+
+    .sb-cell.player {
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .sb-player-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .sb-player-id {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sb-mid-divider {
+      width: 100%;
+      height: 1px;
+      background: #595959;
+      margin: 8px 0;
+      flex-shrink: 0;
     }
   </style>
 </head>
 <body>
   <div id="main-menu">
-    <div class="menu-title-box">CS:CF v1.0.0 - de_dust2</div>
+    <div id="menuTitleBox" class="menu-title-box">CS:CF v1.0.0 - de_dust2</div>
 
     <div class="name-row">
       <label class="name-label" for="nameInput">name</label>
@@ -322,11 +509,11 @@
     <div class="team-grid">
       <div id="ctBtn" class="team-btn ct" role="button" tabindex="0">
         <div class="team-main">CT</div>
-        <div class="team-sub">[W:0]  (0)</div>
+        <div id="ctMeta" class="team-sub">[W:0]  (0)</div>
       </div>
       <div id="trBtn" class="team-btn tr" role="button" tabindex="0">
         <div class="team-main">TR</div>
-        <div class="team-sub">[W:0]  (0)</div>
+        <div id="trMeta" class="team-sub">[W:0]  (0)</div>
       </div>
     </div>
 
@@ -343,6 +530,8 @@
     </div>
   </div>
 
+  <div id="team-change-prompt">Press M again to change team. This will reset your score!</div>
+
   <div id="chat-panel">
     <div id="chat-body">
       <div id="log"></div>
@@ -358,12 +547,32 @@
     </div>
   </div>
 
-  <div id="scoreboard-overlay">
-    <div class="sb-header">
-      <span>CS:CF v1.0.0 - de_dust2</span>
-      <span>SCOREBOARD</span>
+  <div id="scoreboard-overlay" role="region" aria-label="Scoreboard">
+    <div class="sb-top-bar">
+      <span id="sbTopTitle" class="sb-top-left">CS:CF v1.0.0 - de_dust2</span>
+      <span id="sbTopClock" class="sb-top-center">YYYY-MM-DD | HH:MM</span>
+      <span id="sbTopUptime" class="sb-top-right">L00:00:00</span>
     </div>
-    <div class="sb-body"></div>
+
+    <div class="sb-top-divider"></div>
+
+    <div id="sbContent" class="sb-content">
+      <div class="sb-cols-layout sb-header-bar">
+        <div></div>
+        <div class="sb-header-label">latency</div>
+        <div></div>
+        <div class="sb-header-label">K</div>
+        <div class="sb-header-label">D</div>
+        <div class="sb-header-label">Dmg</div>
+        <div class="sb-header-label">Round</div>
+      </div>
+
+      <div id="ct-roster" class="sb-section"></div>
+      <div class="sb-mid-divider"></div>
+      <div id="tr-roster" class="sb-section"></div>
+      <div class="sb-mid-divider"></div>
+      <div id="spec-roster" class="sb-section"></div>
+    </div>
   </div>
 
   <script type="module" src="/src/main.js"></script>
