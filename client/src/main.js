@@ -1,9 +1,9 @@
 import {
   DEFAULT_NAME,
-  GAME_BRAND,
   GAME_VERSION,
   MAP_NAME,
   MAX_HISTORY_LINES,
+  NAME,
   SHARED_ROOM,
   SYNC_INTERVAL_MS,
 } from "./config.js";
@@ -80,7 +80,7 @@ const logEl = document.getElementById("log");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.getElementById("sendBtn");
 
-menuTitleBox.textContent = `${GAME_BRAND} ${GAME_VERSION} - ${MAP_NAME}`;
+menuTitleBox.textContent = `${NAME} ${GAME_VERSION} - ${MAP_NAME}`;
 idBadge.textContent = `#${playerId}`;
 
 const savedName = localStorage.getItem("cs3d_player_name");
