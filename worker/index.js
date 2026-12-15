@@ -1,3 +1,5 @@
+import { DurableObject } from "cloudflare:workers";
+
 const MAX_HISTORY_LINES = 16;
 
 function normalizeTeam(team) {
@@ -11,17 +13,15 @@ function pad2(n) {
   return String(n).padStart(2, "0");
 }
 
-function formatElapsedHms(elapsedMs) {
-  const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
-  const hh = pad2(Math.floor(totalSec / 3600));
-  const mm = pad2(Math.floor((totalSec % 3600) / 60));
-  const ss = pad2(totalSec % 60);
-  return `${hh}:${mm}:${ss}`;
+function getRealClockHms() {
+  const now = new Date();
+  return `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
 }
 
-export class GameRoom {
-  constructor(state, env) {
-    this.state = state;
+export class GameRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx = ctx;
     this.env = env;
     this.deployStartedAtMs = Date.now();
     this.ctWins = 0;
@@ -29,10 +29,6 @@ export class GameRoom {
     this.players = new Map();
     this.socketToPlayerId = new Map();
     this.history = [];
-  }
-
-  getServerTimestamp() {
-    return formatElapsedHms(Date.now() - this.deployStartedAtMs);
   }
 
   pushHistory(entry) {
@@ -54,12 +50,12 @@ export class GameRoom {
 
   broadcast(payload, excludeWs = null) {
     const raw = JSON.stringify(payload);
-    for (const ws of this.state.getWebSockets()) {
+    for (const ws of this.ctx.getWebSockets()) {
       if (excludeWs && ws === excludeWs) continue;
       try {
         ws.send(raw);
       } catch {
-        // Ignore broken sockets; webSocketClose/Error will clean up
+        // Ignore broken sockets
       }
     }
   }
@@ -93,13 +89,13 @@ export class GameRoom {
 
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response("Expected WebSocket", { status: 426 });
+      return new Response("Expected WebSocket upgrade", { status: 426 });
     }
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    this.state.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server);
 
     this.sendToSocket(server, this.getRosterPayload());
     if (this.history.length > 0) {
@@ -138,7 +134,33 @@ export class GameRoom {
     }
 
     if (msg.type === "player_join") {
-      this.upsertPlayer(msg, ws);
+      const id = msg.id ? String(msg.id) : "";
+      const isNewPlayer = id && !this.players.has(id);
+      const joinMsg = { ...msg, team: "SPEC" };
+      this.upsertPlayer(joinMsg, ws);
+
+      if (isNewPlayer) {
+        const ts = getRealClockHms();
+        const name = typeof msg.name === "string" && msg.name.length > 0 ? msg.name : "Player";
+        this.pushHistory({
+          kind: "presence",
+          user: name,
+          id,
+          team: "SPEC",
+          action: "joined",
+          ts,
+        });
+        this.broadcast({
+          type: "presence",
+          id,
+          name,
+          team: "SPEC",
+          action: "joined",
+          ts,
+          deployStartedAtMs: this.deployStartedAtMs,
+        });
+      }
+
       this.sendToSocket(ws, this.getRosterPayload());
       if (this.history.length > 0) {
         this.sendToSocket(ws, {
@@ -158,7 +180,7 @@ export class GameRoom {
     }
 
     if (msg.type === "chat") {
-      const ts = this.getServerTimestamp();
+      const ts = getRealClockHms();
       const team = normalizeTeam(msg.team);
       const user = typeof msg.name === "string" ? msg.name : "Player";
       const text = typeof msg.text === "string" ? msg.text : "";
@@ -167,6 +189,7 @@ export class GameRoom {
       this.pushHistory({
         kind: "chat",
         user,
+        id: msg.id ? String(msg.id) : "00000000",
         text,
         team,
         isTeamChat: false,
@@ -186,7 +209,7 @@ export class GameRoom {
     }
 
     if (msg.type === "team_chat") {
-      const ts = this.getServerTimestamp();
+      const ts = getRealClockHms();
       const team = normalizeTeam(msg.team);
       if (team !== "CT" && team !== "TR") return;
 
@@ -197,6 +220,7 @@ export class GameRoom {
       this.pushHistory({
         kind: "chat",
         user,
+        id: msg.id ? String(msg.id) : "00000000",
         text,
         team,
         isTeamChat: true,
@@ -216,7 +240,7 @@ export class GameRoom {
     }
 
     if (msg.type === "event" || msg.type === "kill") {
-      const ts = this.getServerTimestamp();
+      const ts = getRealClockHms();
       const text = typeof msg.text === "string" ? msg.text : "";
       if (!text.trim()) return;
 
@@ -256,7 +280,30 @@ export class GameRoom {
         }
       }
       if (!stillConnected) {
+        const leavingPlayer = this.players.get(playerId);
         this.players.delete(playerId);
+
+        if (leavingPlayer) {
+          const ts = getRealClockHms();
+          const team = normalizeTeam(leavingPlayer.team);
+          this.pushHistory({
+            kind: "presence",
+            user: leavingPlayer.name || "Player",
+            id: playerId,
+            team,
+            action: "left",
+            ts,
+          });
+          this.broadcast({
+            type: "presence",
+            id: playerId,
+            name: leavingPlayer.name || "Player",
+            team,
+            action: "left",
+            ts,
+            deployStartedAtMs: this.deployStartedAtMs,
+          });
+        }
       }
       this.broadcast(this.getRosterPayload());
     }
