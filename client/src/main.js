@@ -27,11 +27,13 @@ const nameInput = document.getElementById("nameInput");
 const idBadge = document.getElementById("idBadge");
 const chatPanel = document.getElementById("chat-panel");
 const chatBar = document.getElementById("chat-bar");
+const chatLabel = document.getElementById("chat-label");
 const chatArrow = document.getElementById("chat-arrow");
 const statusText = document.getElementById("statusText");
 const logEl = document.getElementById("log");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.getElementById("sendBtn");
+const scoreboardOverlay = document.getElementById("scoreboard-overlay");
 
 idBadge.textContent = `#${playerId}`;
 
@@ -39,6 +41,25 @@ const savedName = localStorage.getItem("cs3d_player_name");
 nameInput.value = savedName !== null ? savedName : DEFAULT_NAME;
 
 let currentTeam = null; // null | "CT" | "TR" | "SPEC" (inert buttons for now)
+let unreadCount = 0;
+
+function updateChatLabel() {
+  const isCollapsed = chatPanel.classList.contains("collapsed");
+  if (isCollapsed && unreadCount > 0) {
+    chatLabel.textContent = `chat (${unreadCount})`;
+  } else {
+    chatLabel.textContent = "chat";
+  }
+}
+
+function recordIncomingActivity() {
+  if (chatPanel.classList.contains("collapsed")) {
+    unreadCount += 1;
+    updateChatLabel();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
 
 function setStatus(state) {
   if (state === "CONNECTED") {
@@ -50,16 +71,20 @@ function setStatus(state) {
   }
 }
 
-function appendPlainLine(text) {
+function appendPlainLine(text, countAsUnread = true) {
   const div = document.createElement("div");
   div.className = "msg-line non-chat-line";
   div.textContent = String(text);
   logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
+
+  if (countAsUnread) {
+    recordIncomingActivity();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
 }
 
-function appendChatLine(id, user, text, team) {
-  const safeId = escapeHtml(/^\d{8}$/.test(id || "") ? id : playerId);
+function appendChatLine(user, text, team, countAsUnread = true) {
   const safeUser = escapeHtml(user || "");
   const safeText = escapeHtml(text || "");
 
@@ -72,14 +97,24 @@ function appendChatLine(id, user, text, team) {
 
   const div = document.createElement("div");
   div.className = "msg-line";
-  div.innerHTML = `<span class="${prefixClass}">[#${safeId} ${safeUser}]:</span> <span class="msg-text">${safeText}</span>`;
+  div.innerHTML = `<span class="${prefixClass}">[${safeUser}]:</span> <span class="msg-text">${safeText}</span>`;
   logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
+
+  if (countAsUnread) {
+    recordIncomingActivity();
+  } else {
+    logEl.scrollTop = logEl.scrollHeight;
+  }
 }
 
 function toggleChatCollapse() {
   const collapsed = chatPanel.classList.toggle("collapsed");
   chatArrow.textContent = collapsed ? "▲" : "▼";
+  if (!collapsed) {
+    unreadCount = 0;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  updateChatLabel();
 }
 
 chatBar.addEventListener("click", (e) => {
@@ -106,10 +141,10 @@ const socket = createGameSocket(SHARED_ROOM, {
     if (!msg || typeof msg !== "object") return;
 
     if (msg.type === "chat") {
-      appendChatLine(msg.id, msg.name, msg.text, msg.team || null);
+      appendChatLine(msg.name, msg.text, msg.team || null, true);
     } else if (msg.type === "event" || msg.type === "kill") {
       if (msg.text) {
-        appendPlainLine(msg.text);
+        appendPlainLine(msg.text, true);
       }
     }
   },
@@ -122,7 +157,7 @@ function sendChat() {
   const user = nameInput.value;
   localStorage.setItem("cs3d_player_name", user);
 
-  appendChatLine(playerId, user, text, currentTeam);
+  appendChatLine(user, text, currentTeam, false);
   socket.send({
     type: "chat",
     id: playerId,
@@ -141,11 +176,40 @@ chatInput.addEventListener("keydown", (e) => {
   }
 });
 
-// Tilde intentionally does nothing yet
+// Hold Tab for Scoreboard + Unlock Mouse
+function showScoreboard() {
+  scoreboardOverlay.classList.add("visible");
+  if (document.pointerLockElement) {
+    document.exitPointerLock();
+  }
+}
+
+function hideScoreboard() {
+  scoreboardOverlay.classList.remove("visible");
+}
+
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" || e.code === "Tab") {
+    e.preventDefault();
+    if (!e.repeat) {
+      showScoreboard();
+    }
+    return;
+  }
+
+  // Tilde intentionally does nothing yet
   if (e.key === "`" || e.code === "Backquote") {
     // Reserved for future console
   }
 });
 
-appendPlainLine("CONNECTED TO MAIN");
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Tab" || e.code === "Tab") {
+    e.preventDefault();
+    hideScoreboard();
+  }
+});
+
+window.addEventListener("blur", hideScoreboard);
+
+appendPlainLine("CONNECTED TO MAIN", false);
