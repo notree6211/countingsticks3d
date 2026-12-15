@@ -1,4 +1,4 @@
-import { GAME_VERSION, MAP_NAME } from "../config.js";
+import { GAME_BRAND, GAME_VERSION, MAP_NAME } from "../config.js";
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -13,12 +13,16 @@ export function formatLocalDateTime(date = new Date()) {
   return `${yyyy}-${mm}-${dd} | ${hh}:${min}`;
 }
 
-export function formatLocalUptime(elapsedMs) {
+export function formatElapsedHms(elapsedMs) {
   const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
   const hh = pad2(Math.floor(totalSec / 3600));
   const mm = pad2(Math.floor((totalSec % 3600) / 60));
   const ss = pad2(totalSec % 60);
-  return `local ${hh}:${mm}:${ss}`;
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function formatDeployLocalUptime(elapsedMs) {
+  return `local ${formatElapsedHms(elapsedMs)}`;
 }
 
 function escapeHtml(str) {
@@ -40,19 +44,23 @@ export function createScoreboardController(elements, options = {}) {
     contentEl,
   } = elements;
 
-  const sessionStartMs = options.sessionStartMs ?? Date.now();
+  let deployStartedAtMs = options.deployStartedAtMs ?? Date.now();
   let lastState = {
     players: [],
     ctWins: 0,
     trWins: 0,
     selfId: "",
+    deployStartedAtMs,
   };
 
-  topTitleEl.textContent = `CS:CF ${GAME_VERSION} - ${MAP_NAME}`;
+  topTitleEl.textContent = `${GAME_BRAND} ${GAME_VERSION} - ${MAP_NAME}`;
 
   function updateClocks() {
-    topClockEl.textContent = `${formatLocalDateTime(new Date())}`;
-    topUptimeEl.textContent = formatLocalUptime(Date.now() - sessionStartMs);
+    topClockEl.textContent = formatLocalDateTime(new Date());
+    const anchor = typeof lastState.deployStartedAtMs === "number"
+      ? lastState.deployStartedAtMs
+      : deployStartedAtMs;
+    topUptimeEl.textContent = formatDeployLocalUptime(Date.now() - anchor);
   }
 
   function getRowStyleClass(player, teamType, selfId) {
@@ -155,11 +163,16 @@ export function createScoreboardController(elements, options = {}) {
   }
 
   function render(nextState) {
+    if (typeof nextState?.deployStartedAtMs === "number") {
+      deployStartedAtMs = nextState.deployStartedAtMs;
+    }
+
     lastState = {
       players: Array.isArray(nextState?.players) ? nextState.players : lastState.players,
       ctWins: typeof nextState?.ctWins === "number" ? nextState.ctWins : lastState.ctWins,
       trWins: typeof nextState?.trWins === "number" ? nextState.trWins : lastState.trWins,
       selfId: nextState?.selfId ?? lastState.selfId,
+      deployStartedAtMs,
     };
 
     const ctPlayers = lastState.players.filter((p) => p.team === "CT");
