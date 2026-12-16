@@ -2,16 +2,16 @@ import {
   DEFAULT_NAME,
   GAME_VERSION,
   MAP_NAME,
-  MAX_HISTORY_LINES,
+  MAX_CHAT_HISTORY_LINES,
+  MAX_CONSOLE_HISTORY_LINES,
   NAME,
   SHARED_ROOM,
+  getRealClockHms,
+  normalizeTeam,
+  pushCapped,
 } from "./config.js";
 import { createGameSocket } from "./net/socket.js";
-import {
-  createScoreboardController,
-  formatRealDateTimeWithSeconds,
-  formatRealTimeHms,
-} from "./ui/scoreboard.js";
+import { createScoreboardController, formatRealDateTimeWithSeconds } from "./ui/scoreboard.js";
 
 document.title = "en.wikipedia.org";
 
@@ -28,29 +28,17 @@ function getOrCreatePlayerId() {
   return id;
 }
 
-function normalizeTeam(team) {
-  if (team === "CT" || team === "TR" || team === "SPEC") {
-    return team;
-  }
-  return "SPEC";
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-}
+const escapeHtml = (s) =>
+  String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 function loadHistoricalStats() {
   try {
-    const raw = localStorage.getItem("cs3d_historical_stats");
-    const parsed = raw ? JSON.parse(raw) : {};
+    const p = JSON.parse(localStorage.getItem("cs3d_historical_stats") || "{}");
     return {
-      kills: Number(parsed.kills) || 0,
-      deaths: Number(parsed.deaths) || 0,
-      damage: Number(parsed.damage) || 0,
-      roundsOnline: Number(parsed.roundsOnline) || 0,
+      kills: Number(p.kills) || 0,
+      deaths: Number(p.deaths) || 0,
+      damage: Number(p.damage) || 0,
+      roundsOnline: Number(p.roundsOnline) || 0,
     };
   } catch {
     return { kills: 0, deaths: 0, damage: 0, roundsOnline: 0 };
@@ -60,50 +48,45 @@ function loadHistoricalStats() {
 function saveHistoricalStats(stats) {
   try {
     localStorage.setItem("cs3d_historical_stats", JSON.stringify(stats));
-  } catch {
-    // Ignore storage errors
-  }
+  } catch {}
 }
 
 const playerId = getOrCreatePlayerId();
-const menuTitleBox = document.getElementById("menuTitleBox");
-const mainMenu = document.getElementById("main-menu");
-const nameInput = document.getElementById("nameInput");
-const idBadge = document.getElementById("idBadge");
-const ctBtn = document.getElementById("ctBtn");
-const trBtn = document.getElementById("trBtn");
-const specBtn = document.getElementById("specBtn");
-const ctMeta = document.getElementById("ctMeta");
-const trMeta = document.getElementById("trMeta");
-const teamChangePrompt = document.getElementById("team-change-prompt");
+const el = {
+  menuTitleBox: document.getElementById("menuTitleBox"),
+  mainMenu: document.getElementById("main-menu"),
+  nameInput: document.getElementById("nameInput"),
+  idBadge: document.getElementById("idBadge"),
+  ctBtn: document.getElementById("ctBtn"),
+  trBtn: document.getElementById("trBtn"),
+  specBtn: document.getElementById("specBtn"),
+  ctMeta: document.getElementById("ctMeta"),
+  trMeta: document.getElementById("trMeta"),
+  teamChangePrompt: document.getElementById("team-change-prompt"),
+  consolePanel: document.getElementById("console-panel"),
+  consoleDragBar: document.getElementById("console-drag-bar"),
+  consoleClock: document.getElementById("console-clock"),
+  consoleLog: document.getElementById("console-log"),
+  consoleInput: document.getElementById("consoleInput"),
+  chatPanel: document.getElementById("chat-panel"),
+  chatBar: document.getElementById("chat-bar"),
+  chatLabel: document.getElementById("chat-label"),
+  chatArrow: document.getElementById("chat-arrow"),
+  statusText: document.getElementById("statusText"),
+  log: document.getElementById("log"),
+  chatInput: document.getElementById("chatInput"),
+  sendBtn: document.getElementById("sendBtn"),
+};
 
-const consolePanel = document.getElementById("console-panel");
-const consoleDragBar = document.getElementById("console-drag-bar");
-const consoleClockEl = document.getElementById("console-clock");
-const consoleLogEl = document.getElementById("console-log");
-const consoleInput = document.getElementById("consoleInput");
-
-const chatPanel = document.getElementById("chat-panel");
-const chatBar = document.getElementById("chat-bar");
-const chatLabel = document.getElementById("chat-label");
-const chatArrow = document.getElementById("chat-arrow");
-const statusText = document.getElementById("statusText");
-const logEl = document.getElementById("log");
-const chatInput = document.getElementById("chatInput");
-const sendBtn = document.getElementById("sendBtn");
-
-menuTitleBox.textContent = `${NAME} ${GAME_VERSION} - ${MAP_NAME}`;
-idBadge.textContent = `#${playerId}`;
-
+el.menuTitleBox.textContent = `${NAME} ${GAME_VERSION} - ${MAP_NAME}`;
+el.idBadge.textContent = `#${playerId}`;
 const savedName = localStorage.getItem("cs3d_player_name");
-nameInput.value = savedName !== null ? savedName : DEFAULT_NAME;
+el.nameInput.value = savedName !== null ? savedName : DEFAULT_NAME;
 
 let currentTeam = "SPEC";
-let mainMenuDismissed = false;
 let pendingTeamSwitchConfirm = false;
 let confirmTimeoutId = null;
 let unreadCount = 0;
-
 let ctWins = 0;
 let trWins = 0;
 let lastPingMs = 0;
@@ -112,72 +95,69 @@ let historyLoadedOnce = false;
 const pendingPings = new Map();
 const recentChatEntries = [];
 const sessionConsoleEntries = [];
-
-let matchStats = {
-  kills: 0,
-  deaths: 0,
-  damage: 0,
-  roundsOnline: 0,
-  alive: true,
-};
-
+let matchStats = { kills: 0, deaths: 0, damage: 0, roundsOnline: 0, alive: true };
 let historicalStats = loadHistoricalStats();
 let playersById = new Map();
 
-function getDisplayName() {
-  return nameInput.value;
+const scoreboard = createScoreboardController(
+  {
+    overlayEl: document.getElementById("scoreboard-overlay"),
+    topTitleEl: document.getElementById("sbTopTitle"),
+    topClockEl: document.getElementById("sbTopClock"),
+    topUptimeEl: document.getElementById("sbTopUptime"),
+    ctRosterEl: document.getElementById("ct-roster"),
+    trRosterEl: document.getElementById("tr-roster"),
+    specRosterEl: document.getElementById("spec-roster"),
+    contentEl: document.getElementById("sbContent"),
+  },
+  { deployStartedAtMs }
+);
+
+function buildPlayerRecord(raw, fallback = null) {
+  const id = String(raw.id || fallback?.id || playerId);
+  return {
+    id,
+    name: typeof raw.name === "string" ? raw.name : (fallback?.name ?? DEFAULT_NAME),
+    team: normalizeTeam(raw.team ?? fallback?.team ?? "SPEC"),
+    ping: typeof raw.ping === "number" ? raw.ping : (fallback?.ping ?? 0),
+    kills: raw.kills !== undefined ? Number(raw.kills) || 0 : (fallback?.kills ?? 0),
+    deaths: raw.deaths !== undefined ? Number(raw.deaths) || 0 : (fallback?.deaths ?? 0),
+    damage: raw.damage !== undefined ? Number(raw.damage) || 0 : (fallback?.damage ?? 0),
+    roundsOnline: raw.roundsOnline !== undefined ? Number(raw.roundsOnline) || 0 : (fallback?.roundsOnline ?? 0),
+    alive: raw.alive !== undefined ? raw.alive !== false : (fallback?.alive ?? true),
+  };
 }
-
-function getRealClockHms() {
-  return formatRealTimeHms(new Date());
-}
-
-function updateConsoleClock() {
-  consoleClockEl.textContent = formatRealDateTimeWithSeconds(new Date());
-}
-
-function upsertSelfPlayer() {
-  const existing = playersById.get(playerId);
-  playersById.set(playerId, {
-    id: playerId,
-    name: getDisplayName(),
-    team: currentTeam,
-    ping: lastPingMs || existing?.ping || 0,
-    kills: matchStats.kills,
-    deaths: matchStats.deaths,
-    damage: matchStats.damage,
-    roundsOnline: matchStats.roundsOnline,
-    alive: currentTeam === "SPEC" ? true : matchStats.alive,
-  });
-}
-
-function refreshMenuCounts() {
-  const allPlayers = Array.from(playersById.values());
-  const ctCount = allPlayers.filter((p) => p.team === "CT").length;
-  const trCount = allPlayers.filter((p) => p.team === "TR").length;
-  const specCount = allPlayers.filter((p) => !p.team || p.team === "SPEC").length;
-
-  ctMeta.textContent = `[W:${ctWins}]  (${ctCount})`;
-  trMeta.textContent = `[W:${trWins}]  (${trCount})`;
-  specBtn.textContent = `spec (${specCount})`;
-}
-
-const scoreboard = createScoreboardController({
-  overlayEl: document.getElementById("scoreboard-overlay"),
-  topTitleEl: document.getElementById("sbTopTitle"),
-  topClockEl: document.getElementById("sbTopClock"),
-  topUptimeEl: document.getElementById("sbTopUptime"),
-  ctRosterEl: document.getElementById("ct-roster"),
-  trRosterEl: document.getElementById("tr-roster"),
-  specRosterEl: document.getElementById("spec-roster"),
-  contentEl: document.getElementById("sbContent"),
-}, { deployStartedAtMs });
 
 function syncUiState() {
-  upsertSelfPlayer();
-  refreshMenuCounts();
+  const existing = playersById.get(playerId);
+  playersById.set(
+    playerId,
+    buildPlayerRecord(
+      {
+        id: playerId,
+        name: el.nameInput.value,
+        team: currentTeam,
+        ping: lastPingMs || existing?.ping || 0,
+        kills: matchStats.kills,
+        deaths: matchStats.deaths,
+        damage: matchStats.damage,
+        roundsOnline: matchStats.roundsOnline,
+        alive: currentTeam === "SPEC" ? true : matchStats.alive,
+      },
+      existing
+    )
+  );
+
+  const all = Array.from(playersById.values());
+  const ctCount = all.filter((p) => p.team === "CT").length;
+  const trCount = all.filter((p) => p.team === "TR").length;
+  const specCount = all.filter((p) => !p.team || p.team === "SPEC").length;
+  el.ctMeta.textContent = `[W:${ctWins}]  (${ctCount})`;
+  el.trMeta.textContent = `[W:${trWins}]  (${trCount})`;
+  el.specBtn.textContent = `spec (${specCount})`;
+
   scoreboard.render({
-    players: Array.from(playersById.values()),
+    players: all,
     ctWins,
     trWins,
     selfId: playerId,
@@ -185,50 +165,14 @@ function syncUiState() {
   });
 }
 
-function setMainMenuVisible(visible) {
-  mainMenuDismissed = !visible;
-  if (visible) {
-    mainMenu.classList.remove("hidden");
-  } else {
-    mainMenu.classList.add("hidden");
-  }
-}
-
-function clearTeamChangePrompt() {
-  pendingTeamSwitchConfirm = false;
-  teamChangePrompt.classList.remove("visible");
-  if (confirmTimeoutId !== null) {
-    window.clearTimeout(confirmTimeoutId);
-    confirmTimeoutId = null;
-  }
-}
-
-function triggerTeamChangePrompt() {
-  if (currentTeam !== "CT" && currentTeam !== "TR") return;
-
-  if (!pendingTeamSwitchConfirm) {
-    pendingTeamSwitchConfirm = true;
-    teamChangePrompt.classList.add("visible");
-    if (confirmTimeoutId !== null) {
-      window.clearTimeout(confirmTimeoutId);
-    }
-    confirmTimeoutId = window.setTimeout(() => {
-      clearTeamChangePrompt();
-    }, 3000);
-    return;
-  }
-
-  clearTeamChangePrompt();
-  selectTeam("SPEC", { showMenuAfter: true, resetScore: true });
-}
-
 function broadcastPlayerState(type = "player_update") {
+  const rec = playersById.get(playerId);
   socket.send({
     type,
     id: playerId,
-    name: getDisplayName(),
+    name: el.nameInput.value,
     team: currentTeam,
-    ping: lastPingMs,
+    ping: lastPingMs || rec?.ping || 0,
     kills: matchStats.kills,
     deaths: matchStats.deaths,
     damage: matchStats.damage,
@@ -237,10 +181,16 @@ function broadcastPlayerState(type = "player_update") {
   });
 }
 
-function selectTeam(nextTeam, opts = {}) {
-  const { showMenuAfter = false, resetScore = true } = opts;
-  const normalized = normalizeTeam(nextTeam);
+function clearTeamChangePrompt() {
+  pendingTeamSwitchConfirm = false;
+  el.teamChangePrompt.classList.remove("visible");
+  if (confirmTimeoutId !== null) {
+    window.clearTimeout(confirmTimeoutId);
+    confirmTimeoutId = null;
+  }
+}
 
+function selectTeam(nextTeam, { showMenuAfter = false, resetScore = true } = {}) {
   if (resetScore) {
     historicalStats = {
       kills: historicalStats.kills + matchStats.kills,
@@ -249,395 +199,208 @@ function selectTeam(nextTeam, opts = {}) {
       roundsOnline: historicalStats.roundsOnline + matchStats.roundsOnline,
     };
     saveHistoricalStats(historicalStats);
-
-    matchStats = {
-      kills: 0,
-      deaths: 0,
-      damage: 0,
-      roundsOnline: 0,
-      alive: true,
-    };
+    matchStats = { kills: 0, deaths: 0, damage: 0, roundsOnline: 0, alive: true };
   }
-
-  currentTeam = normalized;
+  currentTeam = normalizeTeam(nextTeam);
   clearTeamChangePrompt();
-  setMainMenuVisible(showMenuAfter);
+  el.mainMenu.classList.toggle("hidden", !showMenuAfter);
   syncUiState();
   broadcastPlayerState("player_update");
 }
 
-function updateChatLabel() {
-  const isCollapsed = chatPanel.classList.contains("collapsed");
-  if (isCollapsed && unreadCount > 0) {
-    chatLabel.textContent = `chat (${unreadCount})`;
-  } else {
-    chatLabel.textContent = "chat";
+function triggerTeamChangePrompt() {
+  if (currentTeam !== "CT" && currentTeam !== "TR") return;
+  if (!pendingTeamSwitchConfirm) {
+    pendingTeamSwitchConfirm = true;
+    el.teamChangePrompt.classList.add("visible");
+    window.clearTimeout(confirmTimeoutId);
+    confirmTimeoutId = window.setTimeout(clearTeamChangePrompt, 3000);
+    return;
   }
+  clearTeamChangePrompt();
+  selectTeam("SPEC", { showMenuAfter: true, resetScore: true });
 }
 
-function recordIncomingActivity() {
-  if (chatPanel.classList.contains("collapsed")) {
+function updateChatLabel() {
+  const collapsed = el.chatPanel.classList.contains("collapsed");
+  el.chatLabel.textContent = collapsed && unreadCount > 0 ? `chat (${unreadCount})` : "chat";
+}
+
+function finishLineRender(countAsUnread) {
+  if (countAsUnread && el.chatPanel.classList.contains("collapsed")) {
     unreadCount += 1;
     updateChatLabel();
   } else {
-    logEl.scrollTop = logEl.scrollHeight;
+    el.log.scrollTop = el.log.scrollHeight;
   }
 }
 
-function setStatus(state) {
-  if (state === "CONNECTED") {
-    statusText.textContent = "CONNECTED";
-    statusText.classList.add("connected");
-  } else {
-    statusText.textContent = "DISCONNECTED";
-    statusText.classList.remove("connected");
-  }
+function teamColorClass(team) {
+  const t = normalizeTeam(team);
+  if (t === "CT") return "prefix-ct";
+  if (t === "TR") return "prefix-tr";
+  return "prefix-spec";
 }
 
-function pushChatHistoryRecord(entry) {
-  recentChatEntries.push(entry);
-  while (recentChatEntries.length > MAX_HISTORY_LINES) {
-    recentChatEntries.shift();
-  }
-}
-
-function pushConsoleHistoryRecord(entry) {
-  sessionConsoleEntries.push(entry);
-}
-
-function getColorClassForTeam(team) {
-  const norm = normalizeTeam(team);
-  if (norm === "CT") return "prefix-ct";
-  if (norm === "TR") return "prefix-tr";
-  if (norm === "SPEC") return "prefix-spec";
-  return "prefix-none";
-}
-
-function formatTeamLabel(team) {
-  const norm = normalizeTeam(team);
-  if (norm === "CT") return "Counter-Terrorist";
-  if (norm === "TR") return "Terrorist";
+function teamFullLabel(team) {
+  const t = normalizeTeam(team);
+  if (t === "CT") return "Counter-Terrorist";
+  if (t === "TR") return "Terrorist";
   return "Spectator";
 }
 
-function appendConsoleHtml(html) {
-  const div = document.createElement("div");
-  div.className = "console-line";
-  div.innerHTML = html;
-  consoleLogEl.appendChild(div);
-  consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
-}
-
-function formatEntryForConsole(entry) {
+function formatConsoleEntry(entry) {
   const ts = escapeHtml(entry.ts || getRealClockHms());
   if (entry.kind === "plain") {
     return `<span class="ts-tag">[${ts}]</span> ${escapeHtml(String(entry.text || ""))}`;
   }
+  const t = normalizeTeam(entry.team);
+  const cls = teamColorClass(t);
+  const u = escapeHtml(entry.user || DEFAULT_NAME);
+  const id = escapeHtml(entry.id || "00000000");
   if (entry.kind === "presence") {
-    const normTeam = normalizeTeam(entry.team);
-    const colorClass = getColorClassForTeam(normTeam);
-    return `<span class="ts-tag">[${ts}]</span> <span class="${colorClass}">${escapeHtml(entry.user || DEFAULT_NAME)} (#${escapeHtml(entry.id || "00000000")}) (${escapeHtml(normTeam)})</span> <span class="msg-text">${escapeHtml(entry.action || "joined")}.</span>`;
+    return `<span class="ts-tag">[${ts}]</span> <span class="${cls}">${u} (#${id}) (${escapeHtml(t)})</span> <span class="msg-text">${escapeHtml(entry.action || "joined")}.</span>`;
   }
   if (entry.kind === "chat") {
-    const normTeam = normalizeTeam(entry.team);
-    const colorClass = getColorClassForTeam(normTeam);
-    const prefix = entry.isTeamChat
-      ? `[${escapeHtml(entry.user || "")} (#${escapeHtml(entry.id || "00000000")})](${escapeHtml(formatTeamLabel(normTeam))}):`
-      : `[${escapeHtml(entry.user || "")} (#${escapeHtml(entry.id || "00000000")})]:`;
-    return `<span class="ts-tag">[${ts}]</span> <span class="${colorClass}">${prefix}</span> <span class="msg-text">${escapeHtml(entry.text || "")}</span>`;
+    const prefix = entry.isTeamChat ? `[${u} (#${id})](${escapeHtml(teamFullLabel(t))}):` : `[${u} (#${id})]:`;
+    return `<span class="ts-tag">[${ts}]</span> <span class="${cls}">${prefix}</span> <span class="msg-text">${escapeHtml(entry.text || "")}</span>`;
   }
   return "";
 }
 
 function rebuildConsoleView() {
-  consoleLogEl.innerHTML = "";
-  for (const entry of sessionConsoleEntries) {
-    if (entry.kind === "chat" && entry.isTeamChat && normalizeTeam(entry.team) !== currentTeam) {
-      continue;
-    }
-    const html = formatEntryForConsole(entry);
-    if (html) {
-      const div = document.createElement("div");
-      div.className = "console-line";
-      div.innerHTML = html;
-      consoleLogEl.appendChild(div);
-    }
-  }
-  consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
+  el.consoleLog.innerHTML = sessionConsoleEntries
+    .filter((e) => !(e.kind === "chat" && e.isTeamChat && normalizeTeam(e.team) !== currentTeam))
+    .map((e) => `<div class="console-line">${formatConsoleEntry(e)}</div>`)
+    .join("");
+  el.consoleLog.scrollTop = el.consoleLog.scrollHeight;
 }
 
-function appendPlainLine(text, countAsUnread = true, timestampStr = null, recordInHistory = true) {
-  const ts = timestampStr || getRealClockHms();
-  const safeTs = escapeHtml(ts);
-  const safeText = escapeHtml(String(text));
-
-  const div = document.createElement("div");
-  div.className = "msg-line non-chat-line";
-  div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> ${safeText}`;
-  logEl.appendChild(div);
-
-  if (recordInHistory) {
-    const entry = { kind: "plain", text: String(text), ts };
-    pushChatHistoryRecord(entry);
-    pushConsoleHistoryRecord(entry);
-    appendConsoleHtml(formatEntryForConsole(entry));
-  }
-
-  if (countAsUnread) {
-    recordIncomingActivity();
-  } else {
-    logEl.scrollTop = logEl.scrollHeight;
+function recordEntry(entry, recordInHistory) {
+  if (!recordInHistory) return;
+  pushCapped(recentChatEntries, entry, MAX_CHAT_HISTORY_LINES);
+  pushCapped(sessionConsoleEntries, entry, MAX_CONSOLE_HISTORY_LINES);
+  if (!(entry.kind === "chat" && entry.isTeamChat && normalizeTeam(entry.team) !== currentTeam)) {
+    const div = document.createElement("div");
+    div.className = "console-line";
+    div.innerHTML = formatConsoleEntry(entry);
+    el.consoleLog.appendChild(div);
+    el.consoleLog.scrollTop = el.consoleLog.scrollHeight;
   }
 }
 
-function appendPresenceLine(user, id, team, action, countAsUnread = true, timestampStr = null, recordInHistory = true) {
-  const ts = timestampStr || getRealClockHms();
-  const normTeam = normalizeTeam(team);
-  const safeTs = escapeHtml(ts);
-  const safeUser = escapeHtml(user || DEFAULT_NAME);
-  const safeId = escapeHtml(id || "00000000");
-  const safeAction = escapeHtml(action || "joined");
-  const colorClass = getColorClassForTeam(normTeam);
-
-  const chatDiv = document.createElement("div");
-  chatDiv.className = "msg-line";
-  chatDiv.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${colorClass}">${safeUser} (#${safeId})</span> <span class="msg-text">${safeAction}.</span>`;
-  logEl.appendChild(chatDiv);
-
-  const entry = {
-    kind: "presence",
-    user: user || DEFAULT_NAME,
-    id: id || "00000000",
-    team: normTeam,
-    action: action || "joined",
-    ts,
-  };
-
-  if (recordInHistory) {
-    pushChatHistoryRecord(entry);
-    pushConsoleHistoryRecord(entry);
-    appendConsoleHtml(formatEntryForConsole(entry));
-  }
-
-  if (countAsUnread) {
-    recordIncomingActivity();
-  } else {
-    logEl.scrollTop = logEl.scrollHeight;
-  }
-}
-
-function appendChatLine(
-  user,
-  id,
-  text,
-  team,
-  isTeamChat = false,
-  countAsUnread = true,
-  timestampStr = null,
-  recordInHistory = true
-) {
-  const ts = timestampStr || getRealClockHms();
-  const normTeam = normalizeTeam(team);
-  const safeTs = escapeHtml(ts);
-  const safeUser = escapeHtml(user || "");
-  const safeText = escapeHtml(text || "");
-  const prefixClass = getColorClassForTeam(normTeam);
-
-  const chatPrefix = isTeamChat
-    ? `[${safeUser}](${formatTeamLabel(normTeam)}):`
-    : `[${safeUser}]:`;
-
+function appendLogEntry(entry, { countAsUnread = true, recordInHistory = true } = {}) {
+  const ts = escapeHtml(entry.ts || getRealClockHms());
   const div = document.createElement("div");
   div.className = "msg-line";
-  div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${prefixClass}">${chatPrefix}</span> <span class="msg-text">${safeText}</span>`;
-  logEl.appendChild(div);
 
-  const entry = {
-    kind: "chat",
-    user: user || "",
-    id: id || "00000000",
-    text: text || "",
-    team: normTeam,
-    isTeamChat: Boolean(isTeamChat),
-    ts,
-  };
-
-  if (recordInHistory) {
-    pushChatHistoryRecord(entry);
-    pushConsoleHistoryRecord(entry);
-    if (!isTeamChat || normTeam === currentTeam) {
-      appendConsoleHtml(formatEntryForConsole(entry));
-    }
-  }
-
-  if (countAsUnread) {
-    recordIncomingActivity();
+  if (entry.kind === "plain") {
+    div.classList.add("non-chat-line");
+    div.innerHTML = `<span class="ts-tag">[${ts}]</span> ${escapeHtml(String(entry.text || ""))}`;
+  } else if (entry.kind === "presence") {
+    const cls = teamColorClass(entry.team);
+    div.innerHTML = `<span class="ts-tag">[${ts}]</span> <span class="${cls}">${escapeHtml(entry.user || DEFAULT_NAME)} (#${escapeHtml(entry.id || "00000000")})</span> <span class="msg-text">${escapeHtml(entry.action || "joined")}.</span>`;
   } else {
-    logEl.scrollTop = logEl.scrollHeight;
+    const t = normalizeTeam(entry.team);
+    const cls = teamColorClass(t);
+    const u = escapeHtml(entry.user || "");
+    const prefix = entry.isTeamChat ? `[${u}](${escapeHtml(teamFullLabel(t))}):` : `[${u}]:`;
+    div.innerHTML = `<span class="ts-tag">[${ts}]</span> <span class="${cls}">${prefix}</span> <span class="msg-text">${escapeHtml(entry.text || "")}</span>`;
   }
+
+  el.log.appendChild(div);
+  recordEntry(entry, recordInHistory);
+  finishLineRender(countAsUnread);
 }
 
-function replayHistory(chatEntries, allConsoleEntries) {
-  const chatSlice = Array.isArray(chatEntries) ? chatEntries.slice(-MAX_HISTORY_LINES) : [];
-  const consoleSlice = Array.isArray(allConsoleEntries) ? allConsoleEntries : chatSlice;
-
-  logEl.innerHTML = "";
+function replayHistory(chatEntries, consoleEntries) {
+  el.log.innerHTML = "";
   recentChatEntries.length = 0;
-
-  for (const item of chatSlice) {
+  for (const item of (Array.isArray(chatEntries) ? chatEntries : []).slice(-MAX_CHAT_HISTORY_LINES)) {
     if (!item || typeof item !== "object") continue;
-    if (item.kind === "chat") {
-      if (item.isTeamChat && normalizeTeam(item.team) !== currentTeam) continue;
-      appendChatLine(
-        item.user,
-        item.id,
-        item.text,
-        item.team,
-        Boolean(item.isTeamChat),
-        false,
-        item.ts || null,
-        false
-      );
-      pushChatHistoryRecord(item);
-    } else if (item.kind === "presence") {
-      appendPresenceLine(
-        item.user,
-        item.id,
-        item.team,
-        item.action,
-        false,
-        item.ts || null,
-        false
-      );
-      pushChatHistoryRecord(item);
-    } else if (item.kind === "plain" && item.text) {
-      appendPlainLine(item.text, false, item.ts || null, false);
-      pushChatHistoryRecord(item);
-    }
+    if (item.kind === "chat" && item.isTeamChat && normalizeTeam(item.team) !== currentTeam) continue;
+    appendLogEntry(item, { countAsUnread: false, recordInHistory: false });
+    pushCapped(recentChatEntries, item, MAX_CHAT_HISTORY_LINES);
   }
-
   sessionConsoleEntries.length = 0;
-  for (const item of consoleSlice) {
-    if (!item || typeof item !== "object") continue;
-    sessionConsoleEntries.push(item);
+  for (const item of (Array.isArray(consoleEntries) ? consoleEntries : recentChatEntries).slice(-MAX_CONSOLE_HISTORY_LINES)) {
+    if (item && typeof item === "object") sessionConsoleEntries.push(item);
   }
   rebuildConsoleView();
 }
 
 function toggleChatCollapse() {
-  const collapsed = chatPanel.classList.toggle("collapsed");
-  chatArrow.textContent = collapsed ? "▲" : "▼";
+  const collapsed = el.chatPanel.classList.toggle("collapsed");
+  el.chatArrow.textContent = collapsed ? "▲" : "▼";
   if (!collapsed) {
     unreadCount = 0;
-    logEl.scrollTop = logEl.scrollHeight;
+    el.log.scrollTop = el.log.scrollHeight;
   }
   updateChatLabel();
 }
 
-chatBar.addEventListener("click", (e) => {
+el.chatBar.addEventListener("click", (e) => {
   e.preventDefault();
   toggleChatCollapse();
 });
 
-chatBar.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    toggleChatCollapse();
-  }
-});
-
-nameInput.addEventListener("input", () => {
-  localStorage.setItem("cs3d_player_name", nameInput.value);
+el.nameInput.addEventListener("input", () => {
+  localStorage.setItem("cs3d_player_name", el.nameInput.value);
   syncUiState();
   broadcastPlayerState("player_update");
 });
 
-ctBtn.addEventListener("click", () => selectTeam("CT", { showMenuAfter: false, resetScore: true }));
-trBtn.addEventListener("click", () => selectTeam("TR", { showMenuAfter: false, resetScore: true }));
-specBtn.addEventListener("click", () => selectTeam("SPEC", { showMenuAfter: false, resetScore: true }));
+el.ctBtn.addEventListener("click", () => selectTeam("CT"));
+el.trBtn.addEventListener("click", () => selectTeam("TR"));
+el.specBtn.addEventListener("click", () => selectTeam("SPEC"));
 
 function sendPingProbe() {
   const seq = `${playerId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   pendingPings.set(seq, performance.now());
-
-  const now = performance.now();
   for (const [k, t] of pendingPings.entries()) {
-    if (now - t > 10000) {
-      pendingPings.delete(k);
-    }
+    if (performance.now() - t > 10000) pendingPings.delete(k);
   }
-
-  socket.send({
-    type: "ping",
-    id: playerId,
-    seq,
-  });
+  socket.send({ type: "ping", id: playerId, seq });
 }
 
 let activePingIntervalId = null;
 let currentPingIntervalMs = PING_CLOSED_INTERVAL_MS;
 
 function schedulePingTimer(intervalMs) {
-  if (activePingIntervalId !== null) {
-    window.clearInterval(activePingIntervalId);
-    activePingIntervalId = null;
-  }
+  if (activePingIntervalId !== null) window.clearInterval(activePingIntervalId);
   currentPingIntervalMs = intervalMs;
-  activePingIntervalId = window.setInterval(() => {
-    sendPingProbe();
-  }, intervalMs);
+  activePingIntervalId = window.setInterval(sendPingProbe, intervalMs);
 }
 
 function syncPingRateToScoreboardState() {
   const targetMs = scoreboard.isVisible() ? PING_OPEN_INTERVAL_MS : PING_CLOSED_INTERVAL_MS;
   if (targetMs !== currentPingIntervalMs) {
     schedulePingTimer(targetMs);
-    if (scoreboard.isVisible()) {
-      sendPingProbe();
-    }
+    if (scoreboard.isVisible()) sendPingProbe();
   }
 }
 
 function applyRosterPayload(msg) {
-  if (typeof msg.deployStartedAtMs === "number") {
-    deployStartedAtMs = msg.deployStartedAtMs;
-  }
+  if (typeof msg.deployStartedAtMs === "number") deployStartedAtMs = msg.deployStartedAtMs;
   if (typeof msg.ctWins === "number") ctWins = msg.ctWins;
   if (typeof msg.trWins === "number") trWins = msg.trWins;
-
   if (Array.isArray(msg.players)) {
     const nextMap = new Map();
     for (const p of msg.players) {
-      if (p && p.id) {
-        const existing = playersById.get(p.id);
-        nextMap.set(p.id, {
-          id: p.id,
-          name: p.name ?? existing?.name ?? DEFAULT_NAME,
-          team: normalizeTeam(p.team ?? existing?.team ?? "SPEC"),
-          ping: typeof p.ping === "number" ? p.ping : (existing?.ping ?? 0),
-          kills: Number(p.kills) || 0,
-          deaths: Number(p.deaths) || 0,
-          damage: Number(p.damage) || 0,
-          roundsOnline: Number(p.roundsOnline) || 0,
-          alive: p.alive !== false,
-        });
-      }
+      if (p?.id) nextMap.set(String(p.id), buildPlayerRecord(p, playersById.get(String(p.id))));
     }
     playersById = nextMap;
   }
-
   syncUiState();
 }
 
 const socket = createGameSocket(SHARED_ROOM, {
   onStatus(state) {
-    setStatus(state);
-    if (state === "CONNECTED") {
+    const connected = state === "CONNECTED";
+    el.statusText.textContent = connected ? "CONNECTED" : "DISCONNECTED";
+    el.statusText.classList.toggle("connected", connected);
+    if (connected) {
       broadcastPlayerState("player_join");
-      socket.send({
-        type: "request_sync",
-        id: playerId,
-      });
       sendPingProbe();
     } else {
       historyLoadedOnce = false;
@@ -645,21 +408,15 @@ const socket = createGameSocket(SHARED_ROOM, {
   },
   onMessage(msg) {
     if (!msg || typeof msg !== "object") return;
-
-    if (typeof msg.deployStartedAtMs === "number") {
-      deployStartedAtMs = msg.deployStartedAtMs;
-    }
+    if (typeof msg.deployStartedAtMs === "number") deployStartedAtMs = msg.deployStartedAtMs;
 
     if (msg.type === "pong" && msg.seq && pendingPings.has(msg.seq)) {
       const sentAt = pendingPings.get(msg.seq);
       pendingPings.delete(msg.seq);
-      const rtt = Math.max(0, Math.round(performance.now() - sentAt));
-      lastPingMs = rtt;
+      lastPingMs = Math.max(0, Math.round(performance.now() - sentAt));
       syncUiState();
-      broadcastPlayerState("player_update");
       return;
     }
-
     if (msg.type === "history" && Array.isArray(msg.entries)) {
       if (!historyLoadedOnce) {
         historyLoadedOnce = true;
@@ -667,186 +424,127 @@ const socket = createGameSocket(SHARED_ROOM, {
       }
       return;
     }
-
     if (msg.type === "presence") {
-      appendPresenceLine(
-        msg.name,
-        msg.id,
-        msg.team || "SPEC",
-        msg.action || "joined",
-        true,
-        msg.ts || null,
-        true
-      );
+      appendLogEntry({
+        kind: "presence",
+        user: msg.name,
+        id: msg.id,
+        team: msg.team || "SPEC",
+        action: msg.action || "joined",
+        ts: msg.ts,
+      });
       return;
     }
-
-    if (msg.type === "chat") {
-      if (msg.id === playerId) return;
-      appendChatLine(
-        msg.name,
-        msg.id,
-        msg.text,
-        normalizeTeam(msg.team),
-        false,
-        true,
-        msg.ts || null,
-        true
-      );
-    } else if (msg.type === "team_chat") {
-      if (msg.id === playerId) return;
-      const msgTeam = normalizeTeam(msg.team);
-      if ((msgTeam === "CT" || msgTeam === "TR") && msgTeam === currentTeam) {
-        appendChatLine(
-          msg.name,
-          msg.id,
-          msg.text,
-          msgTeam,
-          true,
-          true,
-          msg.ts || null,
-          true
-        );
-      }
-    } else if (msg.type === "event" || msg.type === "kill") {
-      if (msg.text) {
-        appendPlainLine(msg.text, true, msg.ts || null, true);
-      }
-    } else if (msg.type === "player_join" || msg.type === "player_update") {
-      if (msg.id) {
-        const existing = playersById.get(msg.id);
-        playersById.set(msg.id, {
-          id: msg.id,
-          name: msg.name ?? existing?.name ?? DEFAULT_NAME,
-          team: normalizeTeam(msg.team ?? existing?.team ?? "SPEC"),
-          ping: typeof msg.ping === "number" ? msg.ping : (existing?.ping ?? 0),
-          kills: msg.kills !== undefined ? Number(msg.kills) || 0 : (existing?.kills ?? 0),
-          deaths: msg.deaths !== undefined ? Number(msg.deaths) || 0 : (existing?.deaths ?? 0),
-          damage: msg.damage !== undefined ? Number(msg.damage) || 0 : (existing?.damage ?? 0),
-          roundsOnline: msg.roundsOnline !== undefined ? Number(msg.roundsOnline) || 0 : (existing?.roundsOnline ?? 0),
-          alive: msg.alive !== undefined ? msg.alive !== false : (existing?.alive ?? true),
-        });
-        syncUiState();
-      }
-    } else if (msg.type === "player_leave") {
-      if (msg.id && msg.id !== playerId) {
-        playersById.delete(msg.id);
-        syncUiState();
-      }
-    } else if (msg.type === "roster") {
+    if (msg.type === "chat" || msg.type === "team_chat") {
+      if (String(msg.id) === playerId) return;
+      const isTeam = msg.type === "team_chat";
+      const t = normalizeTeam(msg.team);
+      if (isTeam && (t === "SPEC" || t !== currentTeam)) return;
+      appendLogEntry({
+        kind: "chat",
+        user: msg.name,
+        id: msg.id,
+        text: msg.text,
+        team: t,
+        isTeamChat: isTeam,
+        ts: msg.ts,
+      });
+      return;
+    }
+    if ((msg.type === "event" || msg.type === "kill") && msg.text) {
+      appendLogEntry({ kind: "plain", text: msg.text, ts: msg.ts });
+      return;
+    }
+    if ((msg.type === "player_join" || msg.type === "player_update") && msg.id) {
+      const id = String(msg.id);
+      playersById.set(id, buildPlayerRecord(msg, playersById.get(id)));
+      syncUiState();
+      return;
+    }
+    if (msg.type === "player_leave" && msg.id && String(msg.id) !== playerId) {
+      playersById.delete(String(msg.id));
+      syncUiState();
+      return;
+    }
+    if (msg.type === "roster") {
       applyRosterPayload(msg);
     }
   },
 });
 
-function openChatBox(prefill = null, unlockMouse = true) {
-  if (chatPanel.classList.contains("collapsed")) {
-    toggleChatCollapse();
-  }
-  if (unlockMouse && document.pointerLockElement) {
-    document.exitPointerLock();
-  }
-  if (typeof prefill === "string") {
-    chatInput.value = prefill;
-  }
+function openChatBox(prefill = null) {
+  if (el.chatPanel.classList.contains("collapsed")) toggleChatCollapse();
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (typeof prefill === "string") el.chatInput.value = prefill;
   window.setTimeout(() => {
-    chatInput.focus();
-    const len = chatInput.value.length;
-    chatInput.setSelectionRange(len, len);
+    el.chatInput.focus();
+    const len = el.chatInput.value.length;
+    el.chatInput.setSelectionRange(len, len);
   }, 0);
 }
 
 function sendChat() {
-  const raw = chatInput.value;
+  const raw = el.chatInput.value;
   if (!raw.trim()) return;
-
-  const user = getDisplayName();
+  const user = el.nameInput.value;
   localStorage.setItem("cs3d_player_name", user);
   syncUiState();
 
   const ts = getRealClockHms();
-  const leadingTrimmed = raw.trimStart();
-
-  if (leadingTrimmed.toLowerCase().startsWith("/team")) {
-    const afterCmd = leadingTrimmed.slice(5);
-    if (!afterCmd.startsWith(" ")) {
-      return;
-    }
+  const trimmed = raw.trimStart();
+  if (trimmed.toLowerCase().startsWith("/team")) {
+    const afterCmd = trimmed.slice(5);
+    if (!afterCmd.startsWith(" ")) return;
     const teamText = afterCmd.slice(1);
     if (!teamText.trim()) return;
-
     if (currentTeam !== "CT" && currentTeam !== "TR") {
-      appendPlainLine("Join CT or TR to send team chat", false, ts, false);
-      chatInput.value = "";
+      appendLogEntry({ kind: "plain", text: "Join CT or TR to send team chat", ts }, { countAsUnread: false, recordInHistory: false });
+      el.chatInput.value = "";
       return;
     }
-
-    appendChatLine(user, playerId, teamText, currentTeam, true, false, ts, true);
-    socket.send({
-      type: "team_chat",
-      id: playerId,
-      name: user,
-      team: currentTeam,
-      text: teamText,
-      ts,
-    });
+    const entry = { kind: "chat", user, id: playerId, text: teamText, team: currentTeam, isTeamChat: true, ts };
+    appendLogEntry(entry, { countAsUnread: false });
+    socket.send({ type: "team_chat", id: playerId, name: user, team: currentTeam, text: teamText, ts });
   } else {
-    appendChatLine(user, playerId, raw, currentTeam, false, false, ts, true);
-    socket.send({
-      type: "chat",
-      id: playerId,
-      name: user,
-      team: currentTeam,
-      text: raw,
-      ts,
-    });
+    const entry = { kind: "chat", user, id: playerId, text: raw, team: currentTeam, isTeamChat: false, ts };
+    appendLogEntry(entry, { countAsUnread: false });
+    socket.send({ type: "chat", id: playerId, name: user, team: currentTeam, text: raw, ts });
   }
-
-  chatInput.value = "";
+  el.chatInput.value = "";
 }
 
-sendBtn.addEventListener("click", sendChat);
-chatInput.addEventListener("keydown", (e) => {
+el.sendBtn.addEventListener("click", sendChat);
+el.chatInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
     sendChat();
-    chatInput.blur();
+    el.chatInput.blur();
   } else if (e.key === "Escape") {
-    chatInput.blur();
+    el.chatInput.blur();
   }
 });
 
-// Console command input: typing works, Enter intentionally does nothing and prints nothing
-consoleInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-  }
+el.consoleInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") e.preventDefault();
 });
 
-// Dragging console panel by its top bar
 let dragState = null;
-
-consoleDragBar.addEventListener("mousedown", (e) => {
+el.consoleDragBar.addEventListener("mousedown", (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
-  const rect = consolePanel.getBoundingClientRect();
-  consolePanel.style.left = `${rect.left}px`;
-  consolePanel.style.top = `${rect.top}px`;
-  consolePanel.style.right = "auto";
-  dragState = {
-    offsetX: e.clientX - rect.left,
-    offsetY: e.clientY - rect.top,
-  };
+  const rect = el.consolePanel.getBoundingClientRect();
+  el.consolePanel.style.left = `${rect.left}px`;
+  el.consolePanel.style.top = `${rect.top}px`;
+  el.consolePanel.style.right = "auto";
+  dragState = { offsetX: e.clientX - rect.left, offsetY: e.clientY - rect.top };
 });
 
 window.addEventListener("mousemove", (e) => {
   if (!dragState) return;
-  const maxX = Math.max(0, window.innerWidth - consolePanel.offsetWidth);
-  const maxY = Math.max(0, window.innerHeight - consolePanel.offsetHeight);
-  const nextX = Math.min(maxX, Math.max(0, e.clientX - dragState.offsetX));
-  const nextY = Math.min(maxY, Math.max(0, e.clientY - dragState.offsetY));
-  consolePanel.style.left = `${nextX}px`;
-  consolePanel.style.top = `${nextY}px`;
+  const maxX = Math.max(0, window.innerWidth - el.consolePanel.offsetWidth);
+  const maxY = Math.max(0, window.innerHeight - el.consolePanel.offsetHeight);
+  el.consolePanel.style.left = `${Math.min(maxX, Math.max(0, e.clientX - dragState.offsetX))}px`;
+  el.consolePanel.style.top = `${Math.min(maxY, Math.max(0, e.clientY - dragState.offsetY))}px`;
 });
 
 window.addEventListener("mouseup", () => {
@@ -854,35 +552,23 @@ window.addEventListener("mouseup", () => {
 });
 
 function toggleConsoleVisibility() {
-  const isOpen = consolePanel.classList.toggle("visible");
+  const isOpen = el.consolePanel.classList.toggle("visible");
   if (isOpen) {
-    if (document.pointerLockElement) {
-      document.exitPointerLock();
-    }
-    updateConsoleClock();
+    if (document.pointerLockElement) document.exitPointerLock();
+    el.consoleClock.textContent = formatRealDateTimeWithSeconds(new Date());
     rebuildConsoleView();
-    window.setTimeout(() => consoleInput.focus(), 0);
+    window.setTimeout(() => el.consoleInput.focus(), 0);
   } else {
-    consoleInput.blur();
+    el.consoleInput.blur();
   }
-}
-
-function isTypingInField(target) {
-  if (!target) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
 }
 
 window.addEventListener("keydown", (e) => {
-  // Tilde always toggles console open/closed
   if (e.key === "`" || e.key === "~" || e.code === "Backquote") {
     e.preventDefault();
-    if (!e.repeat) {
-      toggleConsoleVisibility();
-    }
+    if (!e.repeat) toggleConsoleVisibility();
     return;
   }
-
   if (e.key === "Tab" || e.code === "Tab") {
     e.preventDefault();
     if (!e.repeat) {
@@ -891,30 +577,19 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  const tag = e.target?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) return;
 
-  if (isTypingInField(e.target)) {
-    return;
-  }
-
-  const keyLower = (e.key || "").toLowerCase();
-
-  if (keyLower === "y") {
+  const k = (e.key || "").toLowerCase();
+  if (k === "y") {
     e.preventDefault();
-    openChatBox("", true);
-    return;
-  }
-
-  if (keyLower === "u") {
+    openChatBox("");
+  } else if (k === "u") {
     e.preventDefault();
-    openChatBox("/team ", true);
-    return;
-  }
-
-  if (keyLower === "m") {
-    if (!e.repeat && (currentTeam === "CT" || currentTeam === "TR")) {
-      e.preventDefault();
-      triggerTeamChangePrompt();
-    }
+    openChatBox("/team ");
+  } else if (k === "m" && !e.repeat && (currentTeam === "CT" || currentTeam === "TR")) {
+    e.preventDefault();
+    triggerTeamChangePrompt();
   }
 });
 
@@ -933,15 +608,14 @@ window.addEventListener("blur", () => {
 });
 
 window.addEventListener("beforeunload", () => {
-  if (activePingIntervalId !== null) {
-    window.clearInterval(activePingIntervalId);
-  }
+  if (activePingIntervalId !== null) window.clearInterval(activePingIntervalId);
 });
 
-const consoleClockTimerId = window.setInterval(updateConsoleClock, 500);
-updateConsoleClock();
-schedulePingTimer(PING_CLOSED_INTERVAL_MS);
+const consoleClockTimerId = window.setInterval(() => {
+  el.consoleClock.textContent = formatRealDateTimeWithSeconds(new Date());
+}, 500);
 
+el.consoleClock.textContent = formatRealDateTimeWithSeconds(new Date());
+schedulePingTimer(PING_CLOSED_INTERVAL_MS);
 syncUiState();
-setMainMenuVisible(!mainMenuDismissed);
-appendPlainLine("CONNECTED TO MAIN", false, getRealClockHms(), false);
+appendLogEntry({ kind: "plain", text: "CONNECTED TO MAIN", ts: getRealClockHms() }, { countAsUnread: false, recordInHistory: false });
