@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-const MAX_HISTORY_LINES = 16;
+const MAX_CHAT_HISTORY_LINES = 16;
 
 function normalizeTeam(team) {
   if (team === "CT" || team === "TR" || team === "SPEC") {
@@ -27,15 +27,19 @@ export class GameRoom extends DurableObject {
     this.ctWins = 0;
     this.trWins = 0;
     this.players = new Map();
-    this.socketToPlayerId = new Map();
-    this.history = [];
+    this.chatHistory = [];
+    this.consoleHistory = [];
   }
 
-  pushHistory(entry) {
-    this.history.push(entry);
-    while (this.history.length > MAX_HISTORY_LINES) {
-      this.history.shift();
+  pushChatHistory(entry) {
+    this.chatHistory.push(entry);
+    while (this.chatHistory.length > MAX_CHAT_HISTORY_LINES) {
+      this.chatHistory.shift();
     }
+  }
+
+  pushConsoleHistory(entry) {
+    this.consoleHistory.push(entry);
   }
 
   getRosterPayload() {
@@ -45,6 +49,15 @@ export class GameRoom extends DurableObject {
       ctWins: this.ctWins,
       trWins: this.trWins,
       players: Array.from(this.players.values()),
+    };
+  }
+
+  getHistoryPayload() {
+    return {
+      type: "history",
+      deployStartedAtMs: this.deployStartedAtMs,
+      entries: this.chatHistory,
+      consoleEntries: this.consoleHistory,
     };
   }
 
@@ -68,23 +81,87 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  upsertPlayer(msg, ws) {
-    if (!msg.id) return;
-    const id = String(msg.id);
-    this.socketToPlayerId.set(ws, id);
+  syncPlayerFromSockets() {
+    const activeIds = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (!att || !att.id) continue;
+      const id = String(att.id);
+      activeIds.add(id);
 
+      const existing = this.players.get(id);
+      this.players.set(id, {
+        id,
+        name: typeof att.name === "string" ? att.name : (existing?.name ?? "Player"),
+        team: normalizeTeam(att.team ?? existing?.team ?? "SPEC"),
+        ping: typeof att.ping === "number" ? att.ping : (existing?.ping ?? 0),
+        kills: att.kills !== undefined ? Number(att.kills) || 0 : (existing?.kills ?? 0),
+        deaths: att.deaths !== undefined ? Number(att.deaths) || 0 : (existing?.deaths ?? 0),
+        damage: att.damage !== undefined ? Number(att.damage) || 0 : (existing?.damage ?? 0),
+        roundsOnline: att.roundsOnline !== undefined ? Number(att.roundsOnline) || 0 : (existing?.roundsOnline ?? 0),
+        alive: att.alive !== undefined ? att.alive !== false : (existing?.alive ?? true),
+      });
+    }
+
+    for (const id of Array.from(this.players.keys())) {
+      if (!activeIds.has(id)) {
+        this.players.delete(id);
+      }
+    }
+  }
+
+  attachPlayerData(ws, msg) {
+    if (!msg.id) return null;
+    const id = String(msg.id);
+    let prevAtt = null;
+    try {
+      prevAtt = ws.deserializeAttachment();
+    } catch {
+      prevAtt = null;
+    }
     const existing = this.players.get(id);
-    this.players.set(id, {
+
+    const nextAtt = {
       id,
-      name: typeof msg.name === "string" ? msg.name : (existing?.name ?? "Player"),
-      team: normalizeTeam(msg.team ?? existing?.team ?? "SPEC"),
-      ping: typeof msg.ping === "number" ? msg.ping : (existing?.ping ?? 0),
-      kills: msg.kills !== undefined ? Number(msg.kills) || 0 : (existing?.kills ?? 0),
-      deaths: msg.deaths !== undefined ? Number(msg.deaths) || 0 : (existing?.deaths ?? 0),
-      damage: msg.damage !== undefined ? Number(msg.damage) || 0 : (existing?.damage ?? 0),
-      roundsOnline: msg.roundsOnline !== undefined ? Number(msg.roundsOnline) || 0 : (existing?.roundsOnline ?? 0),
-      alive: msg.alive !== undefined ? msg.alive !== false : (existing?.alive ?? true),
-    });
+      name: typeof msg.name === "string" ? msg.name : (prevAtt?.name ?? existing?.name ?? "Player"),
+      team: normalizeTeam(msg.team ?? prevAtt?.team ?? existing?.team ?? "SPEC"),
+      ping: typeof msg.ping === "number" ? msg.ping : (prevAtt?.ping ?? existing?.ping ?? 0),
+      kills: msg.kills !== undefined ? Number(msg.kills) || 0 : (prevAtt?.kills ?? existing?.kills ?? 0),
+      deaths: msg.deaths !== undefined ? Number(msg.deaths) || 0 : (prevAtt?.deaths ?? existing?.deaths ?? 0),
+      damage: msg.damage !== undefined ? Number(msg.damage) || 0 : (prevAtt?.damage ?? existing?.damage ?? 0),
+      roundsOnline: msg.roundsOnline !== undefined ? Number(msg.roundsOnline) || 0 : (prevAtt?.roundsOnline ?? existing?.roundsOnline ?? 0),
+      alive: msg.alive !== undefined ? msg.alive !== false : (prevAtt?.alive ?? existing?.alive ?? true),
+    };
+
+    try {
+      ws.serializeAttachment(nextAtt);
+    } catch {
+      // Ignore attachment errors
+    }
+
+    this.players.set(id, nextAtt);
+    return nextAtt;
+  }
+
+  hasOtherSocketForPlayer(playerId, excludeWs) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === excludeWs) continue;
+      let att = null;
+      try {
+        att = ws.deserializeAttachment();
+      } catch {
+        att = null;
+      }
+      if (att && String(att.id) === String(playerId)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async fetch(request) {
@@ -96,14 +173,11 @@ export class GameRoom extends DurableObject {
     const [client, server] = Object.values(pair);
 
     this.ctx.acceptWebSocket(server);
+    this.syncPlayerFromSockets();
 
     this.sendToSocket(server, this.getRosterPayload());
-    if (this.history.length > 0) {
-      this.sendToSocket(server, {
-        type: "history",
-        deployStartedAtMs: this.deployStartedAtMs,
-        entries: this.history,
-      });
+    if (this.chatHistory.length > 0 || this.consoleHistory.length > 0) {
+      this.sendToSocket(server, this.getHistoryPayload());
     }
 
     return new Response(null, { status: 101, webSocket: client });
@@ -118,6 +192,7 @@ export class GameRoom extends DurableObject {
     }
 
     if (!msg || typeof msg !== "object") return;
+    this.syncPlayerFromSockets();
 
     if (msg.type === "ping") {
       this.sendToSocket(ws, {
@@ -135,25 +210,27 @@ export class GameRoom extends DurableObject {
 
     if (msg.type === "player_join") {
       const id = msg.id ? String(msg.id) : "";
-      const isNewPlayer = id && !this.players.has(id);
+      const alreadyTracked = id ? (this.players.has(id) || this.hasOtherSocketForPlayer(id, ws)) : false;
       const joinMsg = { ...msg, team: "SPEC" };
-      this.upsertPlayer(joinMsg, ws);
+      const player = this.attachPlayerData(ws, joinMsg);
 
-      if (isNewPlayer) {
+      if (player && !alreadyTracked) {
         const ts = getRealClockHms();
-        const name = typeof msg.name === "string" && msg.name.length > 0 ? msg.name : "Player";
-        this.pushHistory({
+        const entry = {
           kind: "presence",
-          user: name,
-          id,
+          user: player.name || "Player",
+          id: player.id,
           team: "SPEC",
           action: "joined",
           ts,
-        });
+        };
+        this.pushChatHistory(entry);
+        this.pushConsoleHistory(entry);
+
         this.broadcast({
           type: "presence",
-          id,
-          name,
+          id: player.id,
+          name: player.name || "Player",
           team: "SPEC",
           action: "joined",
           ts,
@@ -162,19 +239,15 @@ export class GameRoom extends DurableObject {
       }
 
       this.sendToSocket(ws, this.getRosterPayload());
-      if (this.history.length > 0) {
-        this.sendToSocket(ws, {
-          type: "history",
-          deployStartedAtMs: this.deployStartedAtMs,
-          entries: this.history,
-        });
+      if (this.chatHistory.length > 0 || this.consoleHistory.length > 0) {
+        this.sendToSocket(ws, this.getHistoryPayload());
       }
       this.broadcast(this.getRosterPayload());
       return;
     }
 
     if (msg.type === "player_update") {
-      this.upsertPlayer(msg, ws);
+      this.attachPlayerData(ws, msg);
       this.broadcast(this.getRosterPayload());
       return;
     }
@@ -186,7 +259,7 @@ export class GameRoom extends DurableObject {
       const text = typeof msg.text === "string" ? msg.text : "";
       if (!text.trim()) return;
 
-      this.pushHistory({
+      const entry = {
         kind: "chat",
         user,
         id: msg.id ? String(msg.id) : "00000000",
@@ -194,7 +267,9 @@ export class GameRoom extends DurableObject {
         team,
         isTeamChat: false,
         ts,
-      });
+      };
+      this.pushChatHistory(entry);
+      this.pushConsoleHistory(entry);
 
       this.broadcast({
         type: "chat",
@@ -217,7 +292,7 @@ export class GameRoom extends DurableObject {
       const text = typeof msg.text === "string" ? msg.text : "";
       if (!text.trim()) return;
 
-      this.pushHistory({
+      const entry = {
         kind: "chat",
         user,
         id: msg.id ? String(msg.id) : "00000000",
@@ -225,7 +300,9 @@ export class GameRoom extends DurableObject {
         team,
         isTeamChat: true,
         ts,
-      });
+      };
+      this.pushChatHistory(entry);
+      this.pushConsoleHistory(entry);
 
       this.broadcast({
         type: "team_chat",
@@ -244,11 +321,13 @@ export class GameRoom extends DurableObject {
       const text = typeof msg.text === "string" ? msg.text : "";
       if (!text.trim()) return;
 
-      this.pushHistory({
+      const entry = {
         kind: "plain",
         text,
         ts,
-      });
+      };
+      this.pushChatHistory(entry);
+      this.pushConsoleHistory(entry);
 
       this.broadcast({
         type: msg.type,
@@ -268,32 +347,34 @@ export class GameRoom extends DurableObject {
   }
 
   handleDisconnect(ws) {
-    const playerId = this.socketToPlayerId.get(ws);
-    this.socketToPlayerId.delete(ws);
+    let att = null;
+    try {
+      att = ws.deserializeAttachment();
+    } catch {
+      att = null;
+    }
 
+    const playerId = att?.id ? String(att.id) : null;
     if (playerId) {
-      let stillConnected = false;
-      for (const mappedId of this.socketToPlayerId.values()) {
-        if (mappedId === playerId) {
-          stillConnected = true;
-          break;
-        }
-      }
+      const stillConnected = this.hasOtherSocketForPlayer(playerId, ws);
       if (!stillConnected) {
-        const leavingPlayer = this.players.get(playerId);
+        const leavingPlayer = this.players.get(playerId) || att;
         this.players.delete(playerId);
 
         if (leavingPlayer) {
           const ts = getRealClockHms();
           const team = normalizeTeam(leavingPlayer.team);
-          this.pushHistory({
+          const entry = {
             kind: "presence",
             user: leavingPlayer.name || "Player",
             id: playerId,
             team,
             action: "left",
             ts,
-          });
+          };
+          this.pushChatHistory(entry);
+          this.pushConsoleHistory(entry);
+
           this.broadcast({
             type: "presence",
             id: playerId,
@@ -305,8 +386,10 @@ export class GameRoom extends DurableObject {
           });
         }
       }
-      this.broadcast(this.getRosterPayload());
     }
+
+    this.syncPlayerFromSockets();
+    this.broadcast(this.getRosterPayload());
   }
 }
 
