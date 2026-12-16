@@ -108,8 +108,10 @@ let ctWins = 0;
 let trWins = 0;
 let lastPingMs = 0;
 let deployStartedAtMs = Date.now();
+let historyLoadedOnce = false;
 const pendingPings = new Map();
-const recentEntries = [];
+const recentChatEntries = [];
+const sessionConsoleEntries = [];
 
 let matchStats = {
   kills: 0,
@@ -292,11 +294,15 @@ function setStatus(state) {
   }
 }
 
-function pushHistoryRecord(entry) {
-  recentEntries.push(entry);
-  while (recentEntries.length > MAX_HISTORY_LINES) {
-    recentEntries.shift();
+function pushChatHistoryRecord(entry) {
+  recentChatEntries.push(entry);
+  while (recentChatEntries.length > MAX_HISTORY_LINES) {
+    recentChatEntries.shift();
   }
+}
+
+function pushConsoleHistoryRecord(entry) {
+  sessionConsoleEntries.push(entry);
 }
 
 function getColorClassForTeam(team) {
@@ -322,6 +328,44 @@ function appendConsoleHtml(html) {
   consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
 }
 
+function formatEntryForConsole(entry) {
+  const ts = escapeHtml(entry.ts || getRealClockHms());
+  if (entry.kind === "plain") {
+    return `<span class="ts-tag">[${ts}]</span> ${escapeHtml(String(entry.text || ""))}`;
+  }
+  if (entry.kind === "presence") {
+    const normTeam = normalizeTeam(entry.team);
+    const colorClass = getColorClassForTeam(normTeam);
+    return `<span class="ts-tag">[${ts}]</span> <span class="${colorClass}">${escapeHtml(entry.user || DEFAULT_NAME)} (#${escapeHtml(entry.id || "00000000")}) (${escapeHtml(normTeam)})</span> <span class="msg-text">${escapeHtml(entry.action || "joined")}.</span>`;
+  }
+  if (entry.kind === "chat") {
+    const normTeam = normalizeTeam(entry.team);
+    const colorClass = getColorClassForTeam(normTeam);
+    const prefix = entry.isTeamChat
+      ? `[${escapeHtml(entry.user || "")} (#${escapeHtml(entry.id || "00000000")})](${escapeHtml(formatTeamLabel(normTeam))}):`
+      : `[${escapeHtml(entry.user || "")} (#${escapeHtml(entry.id || "00000000")})]:`;
+    return `<span class="ts-tag">[${ts}]</span> <span class="${colorClass}">${prefix}</span> <span class="msg-text">${escapeHtml(entry.text || "")}</span>`;
+  }
+  return "";
+}
+
+function rebuildConsoleView() {
+  consoleLogEl.innerHTML = "";
+  for (const entry of sessionConsoleEntries) {
+    if (entry.kind === "chat" && entry.isTeamChat && normalizeTeam(entry.team) !== currentTeam) {
+      continue;
+    }
+    const html = formatEntryForConsole(entry);
+    if (html) {
+      const div = document.createElement("div");
+      div.className = "console-line";
+      div.innerHTML = html;
+      consoleLogEl.appendChild(div);
+    }
+  }
+  consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
+}
+
 function appendPlainLine(text, countAsUnread = true, timestampStr = null, recordInHistory = true) {
   const ts = timestampStr || getRealClockHms();
   const safeTs = escapeHtml(ts);
@@ -332,14 +376,11 @@ function appendPlainLine(text, countAsUnread = true, timestampStr = null, record
   div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> ${safeText}`;
   logEl.appendChild(div);
 
-  appendConsoleHtml(`<span class="ts-tag">[${safeTs}]</span> ${safeText}`);
-
   if (recordInHistory) {
-    pushHistoryRecord({
-      kind: "plain",
-      text: String(text),
-      ts,
-    });
+    const entry = { kind: "plain", text: String(text), ts };
+    pushChatHistoryRecord(entry);
+    pushConsoleHistoryRecord(entry);
+    appendConsoleHtml(formatEntryForConsole(entry));
   }
 
   if (countAsUnread) {
@@ -356,29 +397,26 @@ function appendPresenceLine(user, id, team, action, countAsUnread = true, timest
   const safeUser = escapeHtml(user || DEFAULT_NAME);
   const safeId = escapeHtml(id || "00000000");
   const safeAction = escapeHtml(action || "joined");
-  const safeTeam = escapeHtml(normTeam);
   const colorClass = getColorClassForTeam(normTeam);
 
-  // Chat format: [timestamp] (username) (id) (action).
   const chatDiv = document.createElement("div");
   chatDiv.className = "msg-line";
   chatDiv.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${colorClass}">${safeUser} (#${safeId})</span> <span class="msg-text">${safeAction}.</span>`;
   logEl.appendChild(chatDiv);
 
-  // Console format: [timestamp] (username) (id) (team) (action).
-  appendConsoleHtml(
-    `<span class="ts-tag">[${safeTs}]</span> <span class="${colorClass}">${safeUser} (#${safeId}) (${safeTeam})</span> <span class="msg-text">${safeAction}.</span>`
-  );
+  const entry = {
+    kind: "presence",
+    user: user || DEFAULT_NAME,
+    id: id || "00000000",
+    team: normTeam,
+    action: action || "joined",
+    ts,
+  };
 
   if (recordInHistory) {
-    pushHistoryRecord({
-      kind: "presence",
-      user: user || DEFAULT_NAME,
-      id: id || "00000000",
-      team: normTeam,
-      action: action || "joined",
-      ts,
-    });
+    pushChatHistoryRecord(entry);
+    pushConsoleHistoryRecord(entry);
+    appendConsoleHtml(formatEntryForConsole(entry));
   }
 
   if (countAsUnread) {
@@ -402,7 +440,6 @@ function appendChatLine(
   const normTeam = normalizeTeam(team);
   const safeTs = escapeHtml(ts);
   const safeUser = escapeHtml(user || "");
-  const safeId = escapeHtml(id || "00000000");
   const safeText = escapeHtml(text || "");
   const prefixClass = getColorClassForTeam(normTeam);
 
@@ -410,29 +447,27 @@ function appendChatLine(
     ? `[${safeUser}](${formatTeamLabel(normTeam)}):`
     : `[${safeUser}]:`;
 
-  const consolePrefix = isTeamChat
-    ? `[${safeUser} (#${safeId})](${formatTeamLabel(normTeam)}):`
-    : `[${safeUser} (#${safeId})]:`;
-
   const div = document.createElement("div");
   div.className = "msg-line";
   div.innerHTML = `<span class="ts-tag">[${safeTs}]</span> <span class="${prefixClass}">${chatPrefix}</span> <span class="msg-text">${safeText}</span>`;
   logEl.appendChild(div);
 
-  appendConsoleHtml(
-    `<span class="ts-tag">[${safeTs}]</span> <span class="${prefixClass}">${consolePrefix}</span> <span class="msg-text">${safeText}</span>`
-  );
+  const entry = {
+    kind: "chat",
+    user: user || "",
+    id: id || "00000000",
+    text: text || "",
+    team: normTeam,
+    isTeamChat: Boolean(isTeamChat),
+    ts,
+  };
 
   if (recordInHistory) {
-    pushHistoryRecord({
-      kind: "chat",
-      user: user || "",
-      id: id || "00000000",
-      text: text || "",
-      team: normTeam,
-      isTeamChat: Boolean(isTeamChat),
-      ts,
-    });
+    pushChatHistoryRecord(entry);
+    pushConsoleHistoryRecord(entry);
+    if (!isTeamChat || normTeam === currentTeam) {
+      appendConsoleHtml(formatEntryForConsole(entry));
+    }
   }
 
   if (countAsUnread) {
@@ -442,17 +477,17 @@ function appendChatLine(
   }
 }
 
-function replayHistory(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return;
-  const slice = entries.slice(-MAX_HISTORY_LINES);
-  logEl.innerHTML = "";
-  consoleLogEl.innerHTML = "";
-  recentEntries.length = 0;
+function replayHistory(chatEntries, allConsoleEntries) {
+  const chatSlice = Array.isArray(chatEntries) ? chatEntries.slice(-MAX_HISTORY_LINES) : [];
+  const consoleSlice = Array.isArray(allConsoleEntries) ? allConsoleEntries : chatSlice;
 
-  for (const item of slice) {
+  logEl.innerHTML = "";
+  recentChatEntries.length = 0;
+
+  for (const item of chatSlice) {
     if (!item || typeof item !== "object") continue;
     if (item.kind === "chat") {
-      if (item.isTeamChat && item.team !== currentTeam) continue;
+      if (item.isTeamChat && normalizeTeam(item.team) !== currentTeam) continue;
       appendChatLine(
         item.user,
         item.id,
@@ -461,8 +496,9 @@ function replayHistory(entries) {
         Boolean(item.isTeamChat),
         false,
         item.ts || null,
-        true
+        false
       );
+      pushChatHistoryRecord(item);
     } else if (item.kind === "presence") {
       appendPresenceLine(
         item.user,
@@ -471,12 +507,21 @@ function replayHistory(entries) {
         item.action,
         false,
         item.ts || null,
-        true
+        false
       );
+      pushChatHistoryRecord(item);
     } else if (item.kind === "plain" && item.text) {
-      appendPlainLine(item.text, false, item.ts || null, true);
+      appendPlainLine(item.text, false, item.ts || null, false);
+      pushChatHistoryRecord(item);
     }
   }
+
+  sessionConsoleEntries.length = 0;
+  for (const item of consoleSlice) {
+    if (!item || typeof item !== "object") continue;
+    sessionConsoleEntries.push(item);
+  }
+  rebuildConsoleView();
 }
 
 function toggleChatCollapse() {
@@ -594,6 +639,8 @@ const socket = createGameSocket(SHARED_ROOM, {
         id: playerId,
       });
       sendPingProbe();
+    } else {
+      historyLoadedOnce = false;
     }
   },
   onMessage(msg) {
@@ -614,7 +661,10 @@ const socket = createGameSocket(SHARED_ROOM, {
     }
 
     if (msg.type === "history" && Array.isArray(msg.entries)) {
-      replayHistory(msg.entries);
+      if (!historyLoadedOnce) {
+        historyLoadedOnce = true;
+        replayHistory(msg.entries, msg.consoleEntries);
+      }
       return;
     }
 
@@ -810,7 +860,7 @@ function toggleConsoleVisibility() {
       document.exitPointerLock();
     }
     updateConsoleClock();
-    consoleLogEl.scrollTop = consoleLogEl.scrollHeight;
+    rebuildConsoleView();
     window.setTimeout(() => consoleInput.focus(), 0);
   } else {
     consoleInput.blur();
