@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>de_dust2 - Hammer Z-Up Geometry & Floors</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #111;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // 1. Scene, Z-Up Camera, Renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87a8c4);
+
+    // Hammer-style Z-up: X = right, Y = north (up on 2D map), Z = vertical up
+    THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+    const MAP_SIZE = 4096;
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 16000);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, MAP_SIZE, 128);
+    camera.rotation.order = 'ZXY';
+    camera.lookAt(2048, 2048, 64);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // 2. Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.85);
+    dirLight.position.set(1500, 3000, 3500);
+    scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xcce0ff, 0.3);
+    fillLight.position.set(-1500, -1000, 1500);
+    scene.add(fillLight);
+
+    // 3. Base 4096^2 Plane at Z = -192 facing +Z (bright red)
+    const basePlaneGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE);
+    basePlaneGeo.translate(MAP_SIZE / 2, MAP_SIZE / 2, -192);
+
+    const basePlaneMat = new THREE.MeshLambertMaterial({
+      color: 0xff0000, // Bright red
+      side: THREE.FrontSide
+    });
+    const basePlaneMesh = new THREE.Mesh(basePlaneGeo, basePlaneMat);
+    scene.add(basePlaneMesh);
+
+    // Convert top-left [0..4096] 2D coords to Z-up world XY (un-mirrors the map)
+    function normalizeLoop(points) {
+      const pts = points.map(([x, y]) => new THREE.Vector2(x, MAP_SIZE - y));
+      if (
+        pts.length > 1 &&
+        pts[0].x === pts[pts.length - 1].x &&
+        pts[0].y === pts[pts.length - 1].y
+      ) {
+        pts.pop();
+      }
+      return pts;
+    }
+
+    // Signed area in XY plane (> 0 means counter-clockwise in standard XY)
+    function getSignedArea(pts) {
+      let area = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % pts.length];
+        area += p1.x * p2.y - p2.x * p1.y;
+      }
+      return area * 0.5;
+    }
+
+    // 4. Wall Polygons (from Z = -192 to Z = 256; 448 units tall)
+    const wallPolygons = [
+      {
+        name: "T spawn walls",
+        invert: true,
+        points: [
+          [1918,3282], [1974,3338], [2194,3338], [2194,3366], [2274,3366],
+          [2330,3310], [2330,3162], [2358,3162], [2358,2734], [2302,2678],
+          [1962,2678], [1902,2736], [1902,3106], [1918,3106], [1918,3282]
+        ]
+      },
+      {
+        name: "T and tunnel walls",
+        invert: true,
+        points: [
+          [1782,3514], [1782,2766], [1622,2766], [1570,2470], [1666,2470],
+          [1666,2278], [1782,2278], [1782,2150], [1750,2150], [1750,1914],
+          [1786,1914], [1786,1702], [1750,1702], [1750,1750], [1326,1750],
+          [1326,1856], [1320,1906], [1296,1950], [1262,1984], [1218,2008], [1168,2014],
+          [1326,2014], [1074,2014], [1074,1998], [1050,1998], [1050,2014],
+          [866,2014], [866,1998], [842,1998], [842,2022], [850,2022],
+          [850,2070], [802,2070], [802,2298], [982,2298], [982,2378],
+          [1074,2378], [1074,2470], [1122,2786], [1122,2910], [1030,2910],
+          [974,2966], [974,3102], [1038,3166], [1202,3166], [1202,3078],
+          [1382,3078], [1382,3514], [1782,3514]
+        ]
+      },
+      {
+        name: "long and mid walls",
+        invert: true,
+        points: [
+          [2674,2702], [2754,2702], [2754,2658], [2714,2658], [2714,2274],
+          [2754,2274], [2754,2230], [2690,2230], [2690,1874], [2898,1830],
+          [3370,1830], [3370,1546], [3354,1546], [3354,1310], [3370,1310],
+          [3370,1118], [3054,1118], [3054,1086], [2714,1086], [2714,1722],
+          [2510,1722], [2510,1734], [2190,1734], [2134,1790], [2134,2438],
+          [2194,2498], [2682,2498], [2682,2666], [2674,2666], [2674,2702]
+        ]
+      },
+      {
+        name: "B and tunnel walls",
+        invert: true,
+        points: [
+          [514,1314], [678,1314], [678,1486], [798,1486], [846,1390],
+          [1010,1226], [1010,1058], [1034,1058], [1034,1022], [1070,1022],
+          [1070,1058], [1122,1058], [1122,1082], [1310,1082], [1310,1058],
+          [1458,1058], [1458,1082], [1574,1082], [1574,1058], [1706,1058],
+          [1706,1446], [1782,1446], [1782,1586], [1750,1586], [1750,1538],
+          [1134,1538], [1134,1750], [1198,1750], [1198,1770], [1074,1770],
+          [1074,1782], [1050,1782], [1050,1770], [862,1770], [862,1782],
+          [842,1782], [842,1770], [742,1770], [742,1658], [514,1658], [514,1314]
+        ]
+      },
+      {
+        name: "B wall",
+        invert: true,
+        points: [
+          [1070,850], [1034,850], [1034,554], [1070,554], [1070,850]
+        ]
+      },
+      {
+        name: "upper pillar 1",
+        invert: true,
+        points: [
+          [674,1786], [674,1762], [650,1762], [650,1786], [674,1786]
+        ]
+      },
+      {
+        name: "upper pillar 2",
+        invert: true,
+        points: [
+          [674,1990], [674,2014], [650,2014], [650,1990], [674,1990]
+        ]
+      },
+      {
+        name: "cat walls",
+        invert: true,
+        points: [
+          [2502,1086], [2502,1202], [2470,1202], [2470,1538], [2314,1538],
+          [2314,1482], [2122,1482], [2122,1542], [1958,1542], [1958,1378],
+          [2014,1378], [2014,1306], [1958,1306], [1958,1142], [2246,1142],
+          [2342,1086], [2502,1086]
+        ]
+      },
+      {
+        name: "outer perimeter",
+        invert: false,
+        points: [
+          [2290,610], [2502,610], [2502,470], [2470,470], [2470,406],
+          [3166,406], [3166,142], [3698,142], [3698,410], [3726,410],
+          [3726,862], [3870,862], [3886,1080], [3886,1274], [3814,1274],
+          [3814,1318], [3770,1318], [3706,1430], [3706,1986], [3874,2002],
+          [3874,2678], [3710,2678], [3710,2646], [3686,2646], [3686,2794],
+          [3398,2794], [3398,2646], [3374,2646], [3374,2762], [3098,2762],
+          [3098,2382], [3114,2382], [3114,2298], [3054,2238], [2982,2238],
+          [2982,2230], [2930,2230], [2930,2238], [2902,2238], [2902,2274],
+          [2950,2274], [2950,2658], [2902,2658], [2902,2702], [2946,2702],
+          [2946,3318], [2738,3318], [2738,3286], [2598,3286], [2598,3510],
+          [2666,3510], [2666,3862], [2422,3862], [2422,4010], [1950,4010],
+          [1950,3910], [1322,3910], [1322,3922], [606,3922], [606,3894],
+          [222,3894], [222,3518], [358,3382], [358,3030], [386,3030],
+          [386,2830], [370,2830], [370,2378], [502,2378], [502,2298],
+          [678,2298], [678,2070], [558,2070], [558,2010], [470,2010],
+          [470,1994], [446,1994], [446,2010], [262,2010], [262,1658],
+          [386,1658], [386,1314], [266,1314], [266,1074], [294,1074],
+          [294,1054], [246,1054], [246,846], [294,846], [294,826],
+          [266,826], [266,730], [310,730], [310,66], [542,66],
+          [542,318], [878,318], [1026,406], [1026,478], [1070,478],
+          [1070,466], [1286,466], [1286,598], [1958,598], [1958,842],
+          [2210,842], [2290,762], [2290,610]
+        ]
+      }
+    ];
+
+    const WALL_Z_MIN = -192;
+    const WALL_Z_MAX = 256; // 448 units tall
+    const wallMaterial = new THREE.MeshLambertMaterial({
+      color: 0xd2b48c, // Normal tan
+      side: THREE.FrontSide
+    });
+
+    function createWallShell(rawPoints, invertNormals) {
+      const pts = normalizeLoop(rawPoints);
+      const area = getSignedArea(pts);
+
+      const isOutwardByDefault = area < 0;
+      const shouldReverse = invertNormals ? isOutwardByDefault : !isOutwardByDefault;
+
+      if (shouldReverse) {
+        pts.reverse();
+      }
+
+      const positions = [];
+      for (let i = 0; i < pts.length; i++) {
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % pts.length];
+
+        positions.push(p1.x, p1.y, WALL_Z_MIN);
+        positions.push(p2.x, p2.y, WALL_Z_MIN);
+        positions.push(p2.x, p2.y, WALL_Z_MAX);
+
+        positions.push(p1.x, p1.y, WALL_Z_MIN);
+        positions.push(p2.x, p2.y, WALL_Z_MAX);
+        positions.push(p1.x, p1.y, WALL_Z_MAX);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.computeVertexNormals();
+
+      return new THREE.Mesh(geometry, wallMaterial);
+    }
+
+    wallPolygons.forEach((poly) => {
+      scene.add(createWallShell(poly.points, poly.invert));
+    });
+
+    // 5. Floor Polygons at specified Z elevations (dark tan, facing +Z)
+    const floorPolygons = [
+      {
+        name: "B TUNNELS UPPER",
+        z: 32,
+        points: [
+          [514,1314], [746,1658], [746,1766], [1198,1766], [1198,1834],
+          [1196,1852], [1190,1866], [1178,1878], [1164,1884], [1146,1886],
+          [1110,1886], [1110,2470], [1074,2470], [862,2470], [862,2450],
+          [626,2450], [626,2470], [258,2470], [258,1658], [386,1314]
+        ]
+      },
+      {
+        name: "B BACK SITE",
+        z: 32,
+        points: [
+          [310,730], [686,730], [686,62], [306,62], [306,730]
+        ]
+      },
+      {
+        name: "MAIN",
+        z: 0,
+        points: [
+          [2018,2234], [2018,1482], [3370,1118], [3370,750], [3916,750],
+          [3916,2242], [3386,2242], [3386,4014], [218,4014], [218,314],
+          [1130,314], [1130,2234], [2018,2234]
+        ]
+      },
+      {
+        name: "A SITE",
+        z: 96,
+        points: [
+          [2718,1334], [2718,738], [3198,738], [3198,826], [3386,826],
+          [3386,386], [2466,386], [2466,1334], [2718,1334]
+        ]
+      },
+      {
+        name: "T SPAWN",
+        z: 96,
+        points: [
+          [218,3518], [638,3518], [638,3062], [1778,3062], [1778,3926],
+          [218,3926], [218,3518]
+        ]
+      },
+      {
+        name: "LOWER MID",
+        z: -128,
+        points: [
+          [2742,1090], [2742,594], [1130,594], [1130,2018], [2018,2018],
+          [2742,1090]
+        ]
+      },
+      {
+        name: "PIT",
+        z: -176,
+        points: [
+          [3394,2646], [3690,2646], [3690,2798], [3394,2798], [3394,2646]
+        ]
+      },
+      {
+        name: "GOOSE",
+        z: 128,
+        points: [
+          [3162,386], [3162,138], [3702,138], [3702,386], [3162,386]
+        ]
+      },
+      {
+        name: "PLATFORM",
+        z: 64,
+        points: [
+          [3878,2330], [3698,2330], [3698,2682], [3878,2682], [3878,2330]
+        ]
+      }
+    ];
+
+    const floorMaterial = new THREE.MeshLambertMaterial({
+      color: 0x8b7355, // Dark tan
+      side: THREE.FrontSide
+    });
+
+    function createFloorFace(rawPoints, zLevel) {
+      const contour = normalizeLoop(rawPoints);
+      if (contour.length < 3) return null;
+
+      if (getSignedArea(contour) < 0) {
+        contour.reverse();
+      }
+
+      const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
+      const positions = [];
+
+      for (const [i0, i1, i2] of triangles) {
+        const a = contour[i0];
+        const b = contour[i1];
+        const c = contour[i2];
+
+        positions.push(a.x, a.y, zLevel);
+        positions.push(b.x, b.y, zLevel);
+        positions.push(c.x, c.y, zLevel);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.computeVertexNormals();
+
+      return new THREE.Mesh(geometry, floorMaterial);
+    }
+
+    floorPolygons.forEach((fp) => {
+      const mesh = createFloorFace(fp.points, fp.z);
+      if (mesh) scene.add(mesh);
+    });
+
+    // 5b. Ramp Polygons with explicit per-vertex Z: [x, y, z]
+    const rampPolygons = [
+      {
+        name: "T plat ramp",
+        points: [
+          [638, 3062, 0],
+          [218, 3062, 0],
+          [218, 3518, 96],
+          [638, 3518, 96]
+        ]
+      }
+    ];
+
+    function createSlopedQuadFace(xyzPoints) {
+      // Convert [x, y, z] -> world [x, MAP_SIZE - y, z]
+      const verts = xyzPoints.map(([x, y, z]) => new THREE.Vector3(x, MAP_SIZE - y, z));
+      if (verts.length < 4) return null;
+
+      // Ensure triangle winding faces +Z (upward)
+      const v0 = verts[0];
+      const v1 = verts[1];
+      const v2 = verts[2];
+      const v3 = verts[3];
+
+      const e1 = new THREE.Vector3().subVectors(v1, v0);
+      const e2 = new THREE.Vector3().subVectors(v2, v0);
+      const cross = new THREE.Vector3().crossVectors(e1, e2);
+
+      const positions = [];
+      if (cross.z >= 0) {
+        positions.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+        positions.push(v0.x, v0.y, v0.z, v2.x, v2.y, v2.z, v3.x, v3.y, v3.z);
+      } else {
+        positions.push(v0.x, v0.y, v0.z, v2.x, v2.y, v2.z, v1.x, v1.y, v1.z);
+        positions.push(v0.x, v0.y, v0.z, v3.x, v3.y, v3.z, v2.x, v2.y, v2.z);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.computeVertexNormals();
+
+      return new THREE.Mesh(geometry, floorMaterial);
+    }
+
+    rampPolygons.forEach((rp) => {
+      const mesh = createSlopedQuadFace(rp.points);
+      if (mesh) scene.add(mesh);
+    });
+
+    // 6. Freecam Controls (Z-Up PointerLock Mouse Look + WASD Movement)
+    const keys = {
+      KeyW: false,
+      KeyA: false,
+      KeyS: false,
+      KeyD: false,
+      ShiftLeft: false,
+      ShiftRight: false
+    };
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code in keys) keys[e.code] = true;
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.code in keys) keys[e.code] = false;
+    });
+
+    renderer.domElement.addEventListener('click', () => {
+      renderer.domElement.requestPointerLock();
+    });
+
+    const lookDir = new THREE.Vector3();
+    camera.getWorldDirection(lookDir);
+    let yaw = Math.atan2(lookDir.y, lookDir.x);
+    let pitch = Math.asin(THREE.MathUtils.clamp(lookDir.z, -1, 1));
+
+    const LOOK_SENSITIVITY = 0.0022;
+    const HALF_PI = Math.PI / 2 - 0.01;
+    const worldUp = new THREE.Vector3(0, 0, 1);
+
+    function updateCameraOrientation() {
+      const cosPitch = Math.cos(pitch);
+      const target = new THREE.Vector3(
+        camera.position.x + Math.cos(yaw) * cosPitch,
+        camera.position.y + Math.sin(yaw) * cosPitch,
+        camera.position.z + Math.sin(pitch)
+      );
+      camera.lookAt(target);
+    }
+
+    updateCameraOrientation();
+
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === renderer.domElement) {
+        yaw -= e.movementX * LOOK_SENSITIVITY;
+        pitch -= e.movementY * LOOK_SENSITIVITY;
+        pitch = Math.max(-HALF_PI, Math.min(HALF_PI, pitch));
+        updateCameraOrientation();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 7. Render & Movement Loop
+    const clock = new THREE.Clock();
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const moveVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), 0.1);
+      const speed = (keys.ShiftLeft || keys.ShiftRight) ? 1800 : 750;
+
+      camera.getWorldDirection(forwardVec).normalize();
+      rightVec.crossVectors(forwardVec, worldUp).normalize();
+
+      moveVec.set(0, 0, 0);
+      if (keys.KeyW) moveVec.add(forwardVec);
+      if (keys.KeyS) moveVec.sub(forwardVec);
+      if (keys.KeyD) moveVec.add(rightVec);
+      if (keys.KeyA) moveVec.sub(rightVec);
+
+      if (moveVec.lengthSq() > 0) {
+        moveVec.normalize().multiplyScalar(speed * delta);
+        camera.position.add(moveVec);
+        updateCameraOrientation();
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
+```[cite: 3]
