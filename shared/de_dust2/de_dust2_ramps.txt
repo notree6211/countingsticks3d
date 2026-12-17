@@ -39,3 +39,25 @@ mid ramp
 [2018,2234]
 [2018,1702]
 POLYGON STOP
+
+pit ramp
+[3394,2650]
+[3394,2242]
+[3690,2242]
+[3690,2650]
+POLYGON STOP
+
+long plat stair ramo
+[3878,2330]
+[3878,2242]
+[3698,2242]
+[3698,2330]
+POLYGON STOP
+
+T to upper tun stairs
+[626,2470]
+[862,2470]
+[862,2450]
+[626,2450]
+POLYGON STOP
+
