@@ -24,5 +24,18 @@
       "tag": "v1",
       "new_sqlite_classes": ["GameRoom"]
     }
-  ]
+  ],
+  // Worker Previews (`npx wrangler preview`, used by Workers Builds for non-production branches).
+  // Each Preview gets its own Durable Object namespace; classes/migrations/assets stay at the top level,
+  // but the binding is repeated here because worker/index.js reads env.GAME_ROOM.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "GAME_ROOM",
+          "class_name": "GameRoom"
+        }
+      ]
+    }
+  }
 }
