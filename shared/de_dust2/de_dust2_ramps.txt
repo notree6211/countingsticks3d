@@ -54,13 +54,6 @@ long plat stair ramo
 [3698,2330](64)
 POLYGON STOP
 
-T to upper tun stairs
-[626,2470](0)
-[862,2470](0)
-[862,2450](32)
-[626,2450](32)
-POLYGON STOP
-
 cat stair
 [2618,1334](96)
 [2466,1334](96)
