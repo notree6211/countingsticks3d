@@ -1,0 +1,521 @@
+{
+  "_comment": "Every weapon/item is a block keyed by id. Add a block to add an item; the server sends this file to clients on join, so edits only need a redeploy. Units: damage HP, rpm rounds/min, times s, speeds Hammer u/s, inaccuracy milliradians (CS:GO script units), price/killReward $.",
+  "ak47": {
+    "name": "AKM",
+    "slot": 1,
+    "type": "rifle",
+    "price": 2700,
+    "killReward": 300,
+    "team": "TR",
+    "auto": true,
+    "damage": 36,
+    "rpm": 600,
+    "magazine": 30,
+    "reserve": 90,
+    "reloadTime": 2.43,
+    "deployTime": 1.0,
+    "maxSpeed": 215,
+    "rangeModifier": 0.98,
+    "range": 8192,
+    "headshotMultiplier": 4,
+    "spread": 0.6,
+    "inaccuracyStand": 4.81,
+    "inaccuracyCrouch": 3.69,
+    "inaccuracyMove": 175.06,
+    "inaccuracyJump": 140.0,
+    "inaccuracyLand": 0.242,
+    "inaccuracyFire": 7.8,
+    "recoveryTime": 0.381,
+    "recoilPattern": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.05,
+        0.42
+      ],
+      [
+        -0.05,
+        0.75
+      ],
+      [
+        0.08,
+        0.95
+      ],
+      [
+        0.1,
+        1.05
+      ],
+      [
+        0.15,
+        1.0
+      ],
+      [
+        -0.1,
+        0.9
+      ],
+      [
+        -0.22,
+        0.8
+      ],
+      [
+        0.12,
+        0.62
+      ],
+      [
+        -0.42,
+        0.18
+      ],
+      [
+        -0.48,
+        0.1
+      ],
+      [
+        -0.5,
+        0.08
+      ],
+      [
+        -0.45,
+        0.06
+      ],
+      [
+        -0.35,
+        0.05
+      ],
+      [
+        -0.2,
+        0.05
+      ],
+      [
+        0.45,
+        0.05
+      ],
+      [
+        0.55,
+        0.04
+      ],
+      [
+        0.55,
+        0.03
+      ],
+      [
+        0.5,
+        0.03
+      ],
+      [
+        0.45,
+        0.02
+      ],
+      [
+        0.35,
+        0.02
+      ],
+      [
+        0.2,
+        0.02
+      ],
+      [
+        -0.3,
+        0.04
+      ],
+      [
+        -0.38,
+        0.03
+      ],
+      [
+        -0.4,
+        0.03
+      ],
+      [
+        -0.35,
+        0.02
+      ],
+      [
+        -0.3,
+        0.02
+      ],
+      [
+        0.15,
+        0.02
+      ],
+      [
+        0.25,
+        0.02
+      ],
+      [
+        0.3,
+        0.02
+      ]
+    ],
+    "damageScale": 1.0,
+    "model": {
+      "parts": [
+        {
+          "name": "receiver",
+          "size": [
+            11,
+            1.8,
+            2.6
+          ],
+          "pos": [
+            3.5,
+            0,
+            1.2
+          ],
+          "shade": 0.55
+        },
+        {
+          "name": "handguard",
+          "size": [
+            7,
+            2.0,
+            2.0
+          ],
+          "pos": [
+            12.5,
+            0,
+            1.0
+          ],
+          "shade": 0.62
+        },
+        {
+          "name": "barrel",
+          "size": [
+            9,
+            0.7,
+            0.7
+          ],
+          "pos": [
+            20,
+            0,
+            1.6
+          ],
+          "shade": 0.4
+        },
+        {
+          "name": "stock",
+          "size": [
+            9,
+            1.5,
+            2.4
+          ],
+          "pos": [
+            -6.5,
+            0,
+            0.4
+          ],
+          "rot": [
+            0,
+            -6,
+            0
+          ],
+          "shade": 0.62
+        },
+        {
+          "name": "magazine",
+          "size": [
+            2.4,
+            1.3,
+            5.5
+          ],
+          "pos": [
+            5.8,
+            0,
+            -2.6
+          ],
+          "rot": [
+            0,
+            -18,
+            0
+          ],
+          "shade": 0.45
+        },
+        {
+          "name": "grip",
+          "size": [
+            1.6,
+            1.3,
+            3.6
+          ],
+          "pos": [
+            0,
+            0,
+            -1.4
+          ],
+          "rot": [
+            0,
+            15,
+            0
+          ],
+          "shade": 0.45
+        },
+        {
+          "name": "sight",
+          "size": [
+            1,
+            0.5,
+            0.8
+          ],
+          "pos": [
+            16,
+            0,
+            2.5
+          ],
+          "shade": 0.4
+        }
+      ],
+      "muzzle": [
+        24.5,
+        0,
+        1.6
+      ],
+      "leftHand": [
+        11,
+        0,
+        0.2
+      ],
+      "viewmodel": {
+        "offset": [
+          24,
+          -8,
+          -10
+        ],
+        "scale": 0.8,
+        "yaw": 4
+      },
+      "world": {
+        "hold": [
+          13,
+          -4,
+          13
+        ],
+        "scale": 1.0
+      }
+    },
+    "recoilMagnitude": 0.7
+  },
+  "glock": {
+    "name": "Glock-18",
+    "slot": 2,
+    "type": "pistol",
+    "price": 200,
+    "killReward": 300,
+    "team": "TR",
+    "auto": false,
+    "damage": 30,
+    "rpm": 400,
+    "magazine": 20,
+    "reserve": 120,
+    "reloadTime": 2.27,
+    "deployTime": 1.0,
+    "maxSpeed": 240,
+    "rangeModifier": 0.85,
+    "range": 4096,
+    "headshotMultiplier": 4,
+    "spread": 2.0,
+    "inaccuracyStand": 6.3,
+    "inaccuracyCrouch": 4.2,
+    "inaccuracyMove": 13.0,
+    "inaccuracyJump": 59.0,
+    "inaccuracyLand": 0.18,
+    "inaccuracyFire": 56.0,
+    "recoveryTime": 0.35,
+    "recoilPattern": [
+      [
+        0.0,
+        1.8
+      ],
+      [
+        0.1,
+        1.8
+      ],
+      [
+        -0.1,
+        1.8
+      ],
+      [
+        0.15,
+        1.8
+      ],
+      [
+        -0.15,
+        1.8
+      ]
+    ],
+    "damageScale": 1.0,
+    "model": {
+      "parts": [
+        {
+          "name": "slide",
+          "size": [
+            7.2,
+            1.1,
+            1.4
+          ],
+          "pos": [
+            2.4,
+            0,
+            1.6
+          ],
+          "shade": 0.5
+        },
+        {
+          "name": "frame",
+          "size": [
+            6,
+            1.0,
+            0.8
+          ],
+          "pos": [
+            2.2,
+            0,
+            0.6
+          ],
+          "shade": 0.42
+        },
+        {
+          "name": "grip",
+          "size": [
+            2.0,
+            1.05,
+            4.2
+          ],
+          "pos": [
+            -0.3,
+            0,
+            -1.3
+          ],
+          "rot": [
+            0,
+            18,
+            0
+          ],
+          "shade": 0.42
+        }
+      ],
+      "muzzle": [
+        6.1,
+        0,
+        1.6
+      ],
+      "leftHand": [
+        0,
+        0,
+        -1
+      ],
+      "viewmodel": {
+        "offset": [
+          19,
+          -7,
+          -8
+        ],
+        "scale": 0.85,
+        "yaw": 5
+      },
+      "world": {
+        "hold": [
+          16,
+          -3,
+          15
+        ],
+        "scale": 1.0
+      }
+    },
+    "recoilMagnitude": 0.55
+  },
+  "knife": {
+    "name": "Knife",
+    "slot": 3,
+    "type": "knife",
+    "price": 0,
+    "killReward": 1500,
+    "team": "ANY",
+    "auto": true,
+    "maxSpeed": 250,
+    "deployTime": 1.0,
+    "primary": {
+      "damageFirst": 40,
+      "damage": 25,
+      "backstab": 90,
+      "cycle": 0.4,
+      "range": 48
+    },
+    "secondary": {
+      "damage": 65,
+      "backstab": 180,
+      "cycle": 1.0,
+      "range": 32
+    },
+    "damageScale": 1.0,
+    "model": {
+      "parts": [
+        {
+          "name": "handle",
+          "size": [
+            4.2,
+            0.9,
+            1.1
+          ],
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "shade": 0.35
+        },
+        {
+          "name": "guard",
+          "size": [
+            0.5,
+            1.4,
+            1.8
+          ],
+          "pos": [
+            2.3,
+            0,
+            0.2
+          ],
+          "shade": 0.5
+        },
+        {
+          "name": "blade",
+          "size": [
+            6.5,
+            0.25,
+            1.3
+          ],
+          "pos": [
+            5.8,
+            0,
+            0.35
+          ],
+          "shade": 0.75
+        }
+      ],
+      "muzzle": [
+        9,
+        0,
+        0.4
+      ],
+      "leftHand": null,
+      "viewmodel": {
+        "offset": [
+          16,
+          -8,
+          -8.5
+        ],
+        "scale": 0.9,
+        "yaw": 12
+      },
+      "world": {
+        "hold": [
+          12,
+          -5,
+          10
+        ],
+        "scale": 1.0
+      }
+    }
+  }
+}

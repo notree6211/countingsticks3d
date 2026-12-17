@@ -1,0 +1,104 @@
+{
+  "_comment": "Game rules / movement convars. Sent by the server to every client on join (server is the source of truth). Edit and redeploy.",
+  "movement": {
+    "gravity": 800,
+    "friction": 5.2,
+    "stopspeed": 80,
+    "accelerate": 5.5,
+    "airaccelerate": 12,
+    "airMaxWishspeed": 30,
+    "maxspeed": 320,
+    "maxvelocity": 3500,
+    "jumpImpulse": 301.993377,
+    "stepsize": 18,
+    "standableNormal": 0.7,
+    "nonJumpVelocity": 140,
+    "forwardSpeed": 450,
+    "accelerateUseWeaponSpeed": true,
+    "walkModifier": 0.52,
+    "duckModifier": 0.34,
+    "duckSpeedIdeal": 8.0,
+    "crouchSpamPenalty": 2.0,
+    "autobunnyhopping": false,
+    "maxSafeFallSpeed": 580,
+    "fatalFallSpeed": 1024
+  },
+  "player": {
+    "maxHealth": 100,
+    "hullMins": [
+      -16,
+      -16,
+      0
+    ],
+    "hullMaxsStand": [
+      16,
+      16,
+      72
+    ],
+    "hullMaxsDuck": [
+      16,
+      16,
+      54
+    ],
+    "viewStand": 64.062561,
+    "viewDuck": 46.044968,
+    "loadout": [
+      "ak47",
+      "glock",
+      "knife"
+    ],
+    "tagging": {
+      "_comment": "CS:GO tagging: speed multiplier right after taking bullet damage, recovers per second",
+      "minSpeedScale": 0.5,
+      "recoveryPerSecond": 0.8
+    }
+  },
+  "game": {
+    "respawnDelayMs": 3000,
+    "friendlyFire": false,
+    "maxDroppedItems": 32,
+    "pickupRadius": 64
+  },
+  "net": {
+    "snapshotRate": 32,
+    "clientSendRate": 32,
+    "interpDelayMs": 100
+  },
+  "hitgroups": {
+    "head": 4.0,
+    "chest": 1.0,
+    "stomach": 1.25,
+    "arm": 1.0,
+    "leg": 0.75
+  },
+  "recoil": {
+    "_comment": "CS:GO recoil convars",
+    "weaponRecoilScale": 2.0,
+    "viewRecoilTracking": 0.45,
+    "decayExp": 8.0,
+    "decayLin": 18.0
+  },
+  "render": {
+    "fovDeg4x3": 90,
+    "viewmodelFovDeg4x3": 60,
+    "shadowMapSize": 2048,
+    "shadowRadius": 1400,
+    "sunDirection": [
+      -0.45,
+      0.35,
+      -0.82
+    ],
+    "colors": {
+      "wall": "#d2b48c",
+      "floor": "#8b7355",
+      "ledge": "#d2b48c",
+      "stairside": "#8b7355",
+      "box": "#8a8a8a",
+      "door": "#6b4423",
+      "sky": "#87a8c4",
+      "ct": "#5b7fa8",
+      "tr": "#b8955f",
+      "weapon": "#808080"
+    }
+  }
+}

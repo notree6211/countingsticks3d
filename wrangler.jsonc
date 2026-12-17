@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "countingsticks3d",
+  "main": "worker/index.js",
+  "build": {
+    "command": "node tools/build.mjs",
+    "watch_dir": ["shared", "tools"]
+  },
+  "compatibility_date": "2026-12-14",
+  "assets": {
+    "directory": "./client",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_ROOM",
+        "class_name": "GameRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["GameRoom"]
+    }
+  ]
+}
