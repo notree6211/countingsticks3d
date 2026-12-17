@@ -10,6 +10,6 @@
     "test": "node tools/test-movement.mjs"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.175.0"
   }
 }
