@@ -12,8 +12,10 @@ npm run deploy     # wrangler deploy
 npm test           # headless movement sanity check (run `npm run build` once first)
 ```
 
-`wrangler.jsonc` has a custom build (`node tools/build.mjs`) that runs before every `wrangler dev` / `wrangler deploy`,
-including Cloudflare Workers Builds. It:
+`wrangler.jsonc` has a custom build (`node tools/build.mjs`) that runs before every local `wrangler dev` / `wrangler deploy`.
+**Cloudflare Workers Builds ignores custom builds**, so in the dashboard set **Build command: `npm run build`**
+(deploy command `npx wrangler deploy`, preview command `npx wrangler preview`; the `previews` block in `wrangler.jsonc`
+is what `wrangler preview` needs). The build step:
 
 1. compiles every map in `shared/<map>/` into `shared/<map>/<map>.compiled.json`
 2. mirrors `shared/` into `client/shared/` (git-ignored) so the browser can import the same modules as the worker.
