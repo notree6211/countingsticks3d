@@ -61,3 +61,9 @@ T to upper tun stairs
 [626,2450]
 POLYGON STOP
 
+cat stair
+[2618,1334]
+[2466,1334]
+[2466,1470]
+[2618,1470]
+POLYGON STOP
