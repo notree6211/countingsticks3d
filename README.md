@@ -1,1 +1,0 @@
-# countingsticks3d
